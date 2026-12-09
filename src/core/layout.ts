@@ -1,4 +1,49 @@
-import type { McdModel, MldModel, Position } from "./types";
+import type { McdAssociation, McdEntity, McdModel, MldModel, Position } from "./types";
+
+/**
+ * Computes the centered auto-follow position for an association based on its linked entities.
+ * Uses approximate visual centers so the capsule aligns cleanly between entities.
+ */
+export function computeAssociationAutoPosition(
+  assoc: McdAssociation,
+  entities: McdEntity[],
+): Position {
+  const entityMap = new Map(entities.map((e) => [e.id, e]));
+  const linked = assoc.links
+    .map((l) => entityMap.get(l.entityId))
+    .filter((e): e is McdEntity => e !== undefined);
+
+  if (linked.length === 0) {
+    return assoc.position;
+  }
+
+  const ENTITY_W = 236;
+  const ENTITY_H = 140;
+  const ASSOC_W = assoc.attributes.length > 0 ? 170 : Math.max(106, assoc.name.length * 7.5 + 34);
+  const ASSOC_H = assoc.attributes.length > 0 ? 32 + assoc.attributes.length * 22 : 30;
+
+  const uniqueIds = new Set(linked.map((e) => e.id));
+  if (uniqueIds.size === 1) {
+    // Reflexive association: sits cleanly to the right of its entity
+    const ent = linked[0];
+    return {
+      x: Math.round(ent.position.x + ENTITY_W + 96),
+      y: Math.round(ent.position.y + (ENTITY_H - ASSOC_H) / 2),
+    };
+  }
+
+  const avgCenterX =
+    linked.reduce((sum, e) => sum + e.position.x + ENTITY_W / 2, 0) /
+    linked.length;
+  const avgCenterY =
+    linked.reduce((sum, e) => sum + e.position.y + ENTITY_H / 2, 0) /
+    linked.length;
+
+  return {
+    x: Math.round(avgCenterX - ASSOC_W / 2),
+    y: Math.round(avgCenterY - ASSOC_H / 2),
+  };
+}
 
 /**
  * Deterministic layered auto-layout for MLD tables:
@@ -160,8 +205,13 @@ export function computeMcdAutoLayout(mcd: McdModel): McdModel {
     };
   });
 
-  // Position associations at the midpoint of their connected entities
+  // Position associations at the midpoint of their connected entities and reset manual pin
   const usedAssocSpots = new Map<string, number>();
+  const entities = mcd.entities.map((entity) => ({
+    ...entity,
+    position: entityPositions.get(entity.id) ?? entity.position,
+  }));
+
   const associations = mcd.associations.map((assoc, idx) => {
     const linkedPositions = assoc.links
       .map((l) => entityPositions.get(l.entityId))
@@ -170,28 +220,14 @@ export function computeMcdAutoLayout(mcd: McdModel): McdModel {
     if (linkedPositions.length === 0) {
       return {
         ...assoc,
+        manualPosition: false,
         position: { x: START_X + idx * 180, y: baseGridY + ROW_GAP * 2 },
       };
     }
 
-    const uniqueEntityIds = new Set(assoc.links.map((l) => l.entityId));
-    let x: number;
-    let y: number;
-
-    if (uniqueEntityIds.size === 1) {
-      // Reflexive association: offset cleanly to the right of the entity with room for cardinalities
-      x = linkedPositions[0].x + 330;
-      y = linkedPositions[0].y + 20;
-    } else {
-      x =
-        linkedPositions.reduce((sum, p) => sum + p.x, 0) /
-          linkedPositions.length +
-        35;
-      y =
-        linkedPositions.reduce((sum, p) => sum + p.y, 0) /
-          linkedPositions.length +
-        35;
-    }
+    const basePos = computeAssociationAutoPosition(assoc, entities);
+    const x = basePos.x;
+    let y = basePos.y;
 
     // Avoid exact overlap when two associations connect the same pair of entities
     const bucketKey = `${Math.round(x / 40)}:${Math.round(y / 40)}`;
@@ -203,14 +239,10 @@ export function computeMcdAutoLayout(mcd: McdModel): McdModel {
 
     return {
       ...assoc,
+      manualPosition: false,
       position: { x: Math.round(x), y: Math.round(y) },
     };
   });
-
-  const entities = mcd.entities.map((entity) => ({
-    ...entity,
-    position: entityPositions.get(entity.id) ?? entity.position,
-  }));
 
   return {
     ...mcd,

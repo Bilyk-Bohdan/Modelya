@@ -6,5 +6,6 @@ export * from "./mld";
 export * from "./sql";
 export * from "./layout";
 export * from "./collision";
+export * from "./edgeAnchors";
 export * from "./exportSvg";
 export * from "./examples";

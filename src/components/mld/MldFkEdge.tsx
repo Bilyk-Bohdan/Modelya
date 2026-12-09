@@ -14,7 +14,8 @@ export interface MldFkEdgeData extends Record<string, unknown> {
   fkColumns: string[];
   onDelete: ReferentialAction;
   isReflexive?: boolean;
-  parallelOffset?: number;
+  sourceBorderOffset?: number;
+  targetBorderOffset?: number;
   sourceTableId: string;
 }
 
@@ -71,23 +72,26 @@ function MldFkEdgeComponent({
     labelX = rightX;
     labelY = (sourceY + topY) / 2;
   } else if (edgeRoutingStyle === "straight") {
-    const parallel = data?.parallelOffset ?? 0;
-    const rawDx = targetX - sourceX;
-    const rawDy = targetY - sourceY;
-    const rawLen = Math.hypot(rawDx, rawDy) || 1;
-    const shift = parallel * 18;
-    const x1 = sourceX + (-rawDy / rawLen) * shift;
-    const y1 = sourceY + (rawDx / rawLen) * shift;
-    const x2 = targetX + (-rawDy / rawLen) * shift;
-    const y2 = targetY + (rawDx / rawLen) * shift;
-    edgePath = `M ${x1} ${y1} L ${x2} ${y2}`;
-    labelX = (x1 + x2) / 2;
-    labelY = (y1 + y2) / 2;
+    const src = shiftAlongBorder(
+      sourceX,
+      sourceY,
+      sourcePosition,
+      data?.sourceBorderOffset ?? 0,
+    );
+    const tgt = shiftAlongBorder(
+      targetX,
+      targetY,
+      targetPosition,
+      data?.targetBorderOffset ?? 0,
+    );
+    edgePath = `M ${src.x} ${src.y} L ${tgt.x} ${tgt.y}`;
+    labelX = (src.x + tgt.x) / 2;
+    labelY = (src.y + tgt.y) / 2;
   } else {
-    const parallel = data?.parallelOffset ?? 0;
-    const shift = parallel * 16;
-    const src = shiftAlongBorder(sourceX, sourceY, sourcePosition, shift);
-    const tgt = shiftAlongBorder(targetX, targetY, targetPosition, shift);
+    const srcShift = data?.sourceBorderOffset ?? 0;
+    const tgtShift = data?.targetBorderOffset ?? 0;
+    const src = shiftAlongBorder(sourceX, sourceY, sourcePosition, srcShift);
+    const tgt = shiftAlongBorder(targetX, targetY, targetPosition, tgtShift);
 
     const [path, lx, ly] = getSmoothStepPath({
       sourceX: src.x,
@@ -97,7 +101,7 @@ function MldFkEdgeComponent({
       targetY: tgt.y,
       targetPosition,
       borderRadius: 12,
-      offset: 26 + Math.abs(parallel) * 10,
+      offset: 26 + Math.min(18, Math.abs(srcShift) * 0.25),
     });
     edgePath = path;
     labelX = lx;

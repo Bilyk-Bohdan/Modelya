@@ -7,12 +7,10 @@ import {
   Search,
   Undo2,
 } from "lucide-react";
-import type { EdgeRoutingStyle, McdAssociationStyle } from "@/store/uiStore";
+import type { EdgeRoutingStyle } from "@/store/uiStore";
 
 interface McdToolbarProps {
-  associationStyle: McdAssociationStyle;
   edgeRoutingStyle: EdgeRoutingStyle;
-  onChangeAssociationStyle: (style: McdAssociationStyle) => void;
   onChangeEdgeRoutingStyle: (routing: EdgeRoutingStyle) => void;
   onAddEntity: () => void;
   onAddAssociation: () => void;
@@ -26,9 +24,7 @@ interface McdToolbarProps {
 }
 
 export function McdToolbar({
-  associationStyle,
   edgeRoutingStyle,
-  onChangeAssociationStyle,
   onChangeEdgeRoutingStyle,
   onAddEntity,
   onAddAssociation,
@@ -74,40 +70,6 @@ export function McdToolbar({
       </button>
 
       <span className="mx-0.5 h-5 w-px bg-border-subtle" aria-hidden="true" />
-
-      {/* Bascule Hybride Épuré / Merise strict */}
-      <div
-        role="group"
-        aria-label="Style des associations MCD"
-        className="flex items-center gap-0.5 rounded-lg border border-border-subtle bg-subtle p-0.5"
-      >
-        <button
-          type="button"
-          onClick={() => onChangeAssociationStyle("clean")}
-          aria-pressed={associationStyle === "clean"}
-          title="Lignes directes pour les associations simples, nœuds compacts pour N-N / porteuses / réflexives"
-          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            associationStyle === "clean"
-              ? "border border-border-subtle bg-active text-foreground shadow-surface"
-              : "border border-transparent text-muted hover:text-foreground"
-          }`}
-        >
-          Épuré
-        </button>
-        <button
-          type="button"
-          onClick={() => onChangeAssociationStyle("strict")}
-          aria-pressed={associationStyle === "strict"}
-          title="Formalisme Merise strict : un nœud intermédiaire pour chaque association"
-          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            associationStyle === "strict"
-              ? "border border-border-subtle bg-active text-foreground shadow-surface"
-              : "border border-transparent text-muted hover:text-foreground"
-          }`}
-        >
-          Merise strict
-        </button>
-      </div>
 
       {/* Bascule Traits Orthogonaux / Droits */}
       <div

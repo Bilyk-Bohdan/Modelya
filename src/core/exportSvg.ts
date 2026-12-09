@@ -1,4 +1,8 @@
-import { isCardinalityMany } from "./identifiers";
+import {
+  computeDistributedBorderOffsets,
+  type EdgeAnchorInput,
+  type HandleSide,
+} from "./edgeAnchors";
 import type {
   McdAssociation,
   McdAttribute,
@@ -12,7 +16,6 @@ import type {
 export interface SvgExportOptions {
   theme?: "light" | "dark";
   title?: string;
-  associationStyle?: "clean" | "strict";
   edgeRouting?: "orthogonal" | "straight";
 }
 
@@ -213,7 +216,6 @@ export function renderMcdToSvg(
   options: SvgExportOptions = {},
 ): string {
   const pal = options.theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
-  const style = options.associationStyle ?? "clean";
   const routing = options.edgeRouting ?? "orthogonal";
 
   const entityBoxes = new Map<string, Box>();
@@ -221,29 +223,9 @@ export function renderMcdToSvg(
     entityBoxes.set(e.id, getEntityBox(e));
   }
 
-  const directAssocIds = new Set<string>();
-  for (const assoc of mcd.associations) {
-    if (
-      style === "clean" &&
-      assoc.attributes.length === 0 &&
-      assoc.links.length === 2 &&
-      assoc.links[0].entityId !== assoc.links[1].entityId &&
-      entityBoxes.has(assoc.links[0].entityId) &&
-      entityBoxes.has(assoc.links[1].entityId) &&
-      !(
-        isCardinalityMany(assoc.links[0].cardinality.max) &&
-        isCardinalityMany(assoc.links[1].cardinality.max)
-      )
-    ) {
-      directAssocIds.add(assoc.id);
-    }
-  }
-
   const assocBoxes = new Map<string, Box>();
   for (const a of mcd.associations) {
-    if (!directAssocIds.has(a.id)) {
-      assocBoxes.set(a.id, getAssocBox(a));
-    }
+    assocBoxes.set(a.id, getAssocBox(a));
   }
 
   const inhBoxes = new Map<string, Box>();
@@ -271,89 +253,80 @@ export function renderMcdToSvg(
   const labelSvg: string[] = [];
   const nodeSvg: string[] = [];
 
-  // 1. Association edges & labels
+  // 1. Association edges & labels with distributed border anchor points
+  const dirToSide = (dir: "L" | "R" | "T" | "B"): HandleSide =>
+    dir === "L" ? "left" : dir === "R" ? "right" : dir === "T" ? "top" : "bottom";
+
+  const svgAnchorInputs: EdgeAnchorInput[] = [];
+  const preparedLinks: Array<{
+    id: string;
+    pts: ReturnType<typeof pickConnectionPoints>;
+    link: McdAssociation["links"][number];
+  }> = [];
+
   for (const assoc of mcd.associations) {
-    if (directAssocIds.has(assoc.id)) {
-      const [l1, l2] = assoc.links;
-      const b1 = entityBoxes.get(l1.entityId);
-      const b2 = entityBoxes.get(l2.entityId);
-      if (!b1 || !b2) continue;
-
-      const pts = pickConnectionPoints(b1, b2);
-      const { d, midX, midY } = buildEdgePath(
-        pts.ax,
-        pts.ay,
-        pts.bx,
-        pts.by,
-        pts.dirA,
-        routing,
-      );
-      const hasRel = Boolean(l1.isRelativeIdentifier || l2.isRelativeIdentifier);
-      edgeSvg.push(
-        `<path d="${d}" fill="none" stroke="${hasRel ? pal.pk : pal.muted}" stroke-width="1.5" />`,
-      );
-
-      const p1 = offsetFromDir(pts.ax, pts.ay, pts.dirA, 26);
-      const p2 = offsetFromDir(pts.bx, pts.by, pts.dirB, 26);
-      const c1 = `${l1.cardinality.min},${l1.cardinality.max}`;
-      const c2 = `${l2.cardinality.min},${l2.cardinality.max}`;
-
-      labelSvg.push(
-        renderPill(p1.x, p1.y, l1.isRelativeIdentifier ? `(${c1})` : c1, pal, {
-          mono: true,
-          fontSize: 10,
-          textColor: l1.isRelativeIdentifier ? pal.pk : pal.text,
-          borderColor: l1.isRelativeIdentifier ? pal.pk : pal.border,
-          underline: l1.isRelativeIdentifier,
-        }),
-      );
-      labelSvg.push(
-        renderPill(midX, midY, assoc.name, pal, {
-          fontSize: 11,
-          borderColor: pal.border,
-        }),
-      );
-      labelSvg.push(
-        renderPill(p2.x, p2.y, l2.isRelativeIdentifier ? `(${c2})` : c2, pal, {
-          mono: true,
-          fontSize: 10,
-          textColor: l2.isRelativeIdentifier ? pal.pk : pal.text,
-          borderColor: l2.isRelativeIdentifier ? pal.pk : pal.border,
-          underline: l2.isRelativeIdentifier,
-        }),
-      );
-      continue;
-    }
-
     const aBox = assocBoxes.get(assoc.id);
     if (!aBox) continue;
 
-    assoc.links.forEach((link, idx) => {
+    for (const link of assoc.links) {
       const eBox = entityBoxes.get(link.entityId);
-      if (!eBox) return;
+      if (!eBox) continue;
       const pts = pickConnectionPoints(eBox, aBox);
-      const shift =
-        assoc.links.filter((l) => l.entityId === link.entityId).length > 1
-          ? (idx === 0 ? -12 : 12)
-          : 0;
-      const ay = pts.dirA === "L" || pts.dirA === "R" ? pts.ay + shift : pts.ay;
-      const by = pts.dirB === "L" || pts.dirB === "R" ? pts.by + shift : pts.by;
-      const { d } = buildEdgePath(pts.ax, ay, pts.bx, by, pts.dirA, routing);
-      edgeSvg.push(
-        `<path d="${d}" fill="none" stroke="${link.isRelativeIdentifier ? pal.pk : pal.muted}" stroke-width="1.5" />`,
-      );
-      const p = offsetFromDir(pts.ax, ay, pts.dirA, 26);
-      const card = `${link.cardinality.min},${link.cardinality.max}`;
-      labelSvg.push(
-        renderPill(p.x, p.y, link.isRelativeIdentifier ? `(${card})` : card, pal, {
-          mono: true,
-          fontSize: 10,
-          textColor: link.isRelativeIdentifier ? pal.pk : pal.text,
-          borderColor: link.isRelativeIdentifier ? pal.pk : pal.border,
-          underline: link.isRelativeIdentifier,
-        }),
-      );
-    });
+      const id = `${assoc.id}:${link.id}`;
+      svgAnchorInputs.push({
+        id,
+        sourceId: `entity:${link.entityId}`,
+        sourceSide: dirToSide(pts.dirA),
+        sourceCenter: { x: eBox.x + eBox.w / 2, y: eBox.y + eBox.h / 2 },
+        sourceSize: { width: eBox.w, height: eBox.h },
+        targetId: `assoc:${assoc.id}`,
+        targetSide: dirToSide(pts.dirB),
+        targetCenter: { x: aBox.x + aBox.w / 2, y: aBox.y + aBox.h / 2 },
+        targetSize: { width: aBox.w, height: aBox.h },
+      });
+      preparedLinks.push({ id, pts, link });
+    }
+  }
+
+  const svgOffsets = computeDistributedBorderOffsets(svgAnchorInputs);
+
+  for (const { id, pts, link } of preparedLinks) {
+    const off = svgOffsets.get(id) ?? {
+      sourceBorderOffset: 0,
+      targetBorderOffset: 0,
+    };
+    const ax =
+      pts.dirA === "T" || pts.dirA === "B"
+        ? pts.ax + off.sourceBorderOffset
+        : pts.ax;
+    const ay =
+      pts.dirA === "L" || pts.dirA === "R"
+        ? pts.ay + off.sourceBorderOffset
+        : pts.ay;
+    const bx =
+      pts.dirB === "T" || pts.dirB === "B"
+        ? pts.bx + off.targetBorderOffset
+        : pts.bx;
+    const by =
+      pts.dirB === "L" || pts.dirB === "R"
+        ? pts.by + off.targetBorderOffset
+        : pts.by;
+
+    const { d } = buildEdgePath(ax, ay, bx, by, pts.dirA, routing);
+    edgeSvg.push(
+      `<path d="${d}" fill="none" stroke="${link.isRelativeIdentifier ? pal.pk : pal.muted}" stroke-width="1.5" />`,
+    );
+    const p = offsetFromDir(ax, ay, pts.dirA, 26);
+    const card = `${link.cardinality.min},${link.cardinality.max}`;
+    labelSvg.push(
+      renderPill(p.x, p.y, link.isRelativeIdentifier ? `(${card})` : card, pal, {
+        mono: true,
+        fontSize: 10,
+        textColor: link.isRelativeIdentifier ? pal.pk : pal.text,
+        borderColor: link.isRelativeIdentifier ? pal.pk : pal.border,
+        underline: link.isRelativeIdentifier,
+      }),
+    );
   }
 
   // 2. Inheritance edges

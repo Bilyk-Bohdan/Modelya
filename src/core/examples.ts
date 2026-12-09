@@ -290,7 +290,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "assoc_passe",
           name: "Passe",
-          position: { x: 180, y: 375 },
+          position: { x: 185, y: 400 },
           attributes: [],
           links: [
             {
@@ -308,7 +308,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "assoc_contient",
           name: "Contient",
-          position: { x: 330, y: 460 },
+          position: { x: 345, y: 575 },
           attributes: [],
           links: [
             {
@@ -327,7 +327,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "assoc_concerne",
           name: "Concerne",
-          position: { x: 580, y: 375 },
+          position: { x: 800, y: 465 },
           attributes: [],
           links: [
             {
@@ -345,7 +345,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "assoc_appartient",
           name: "Appartient",
-          position: { x: 680, y: 180 },
+          position: { x: 1020, y: 195 },
           attributes: [],
           links: [
             {

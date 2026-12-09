@@ -91,6 +91,8 @@ export interface McdAssociation {
   id: string;
   name: string;
   position: Position;
+  /** When true, the user manually dragged this association and it stays pinned until auto-layout or reset */
+  manualPosition?: boolean;
   links: McdAssociationLink[];
   attributes: McdAttribute[];
   comment?: string;

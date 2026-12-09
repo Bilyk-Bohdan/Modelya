@@ -89,6 +89,47 @@ describe("projectStore (CRUD MCD, connexions, undo/redo, multi-onglets, autosave
     expect(useProjectStore.getState().project.mcd.associations[0].links).toHaveLength(1);
   });
 
+  it("fait suivre automatiquement une association entre ses entités, puis respecte un déplacement manuel jusqu'au recentrage", () => {
+    const e1 = useProjectStore.getState().addEntity({ x: 0, y: 0 });
+    const e2 = useProjectStore.getState().addEntity({ x: 500, y: 0 });
+    useProjectStore
+      .getState()
+      .connectCanvasNodes(`entity:${e1}`, `entity:${e2}`);
+
+    const assocBefore = useProjectStore.getState().project.mcd.associations[0];
+    const initialX = assocBefore.position.x;
+
+    // Déplacer e2 vers la droite fait suivre automatiquement l'association
+    useProjectStore
+      .getState()
+      .moveNodePosition("entity", e2, { x: 900, y: 0 }, false);
+    const assocAfterAuto = useProjectStore.getState().project.mcd.associations[0];
+    expect(assocAfterAuto.position.x).toBeGreaterThan(initialX);
+    expect(assocAfterAuto.manualPosition).toBe(false);
+
+    // Déplacer l'association à la main l'épingle en position manuelle
+    useProjectStore
+      .getState()
+      .moveNodePosition("association", assocBefore.id, { x: 420, y: 260 }, false);
+    expect(
+      useProjectStore.getState().project.mcd.associations[0].manualPosition,
+    ).toBe(true);
+
+    // Déplacer e2 ne bouge plus l'association épinglée
+    useProjectStore
+      .getState()
+      .moveNodePosition("entity", e2, { x: 1100, y: 0 }, false);
+    expect(
+      useProjectStore.getState().project.mcd.associations[0].position,
+    ).toEqual({ x: 420, y: 260 });
+
+    // Recentrer réactive le suivi automatique
+    useProjectStore.getState().resetAssociationPosition(assocBefore.id);
+    const assocReset = useProjectStore.getState().project.mcd.associations[0];
+    expect(assocReset.manualPosition).toBe(false);
+    expect(assocReset.position.y).not.toBe(260);
+  });
+
   it("gère les héritages et l'auto-layout sans perdre d'éléments", () => {
     const parentId = useProjectStore.getState().addEntity({ x: 500, y: 500 });
     const childId = useProjectStore.getState().addEntity({ x: 10, y: 10 });

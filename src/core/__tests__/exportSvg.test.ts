@@ -27,28 +27,28 @@ describe("Export vectoriel SVG & Modèles d'exemple intégrés", () => {
     }
   });
 
-  it("génère un SVG MCD complet en thème sombre et clair (modes clean et strict)", () => {
+  it("génère un SVG MCD complet en thème sombre et clair (traits orthogonaux et droits)", () => {
     const project = PROJECT_TEMPLATES[0].create();
 
-    const darkCleanSvg = renderMcdToSvg(project.mcd, {
+    const darkOrthoSvg = renderMcdToSvg(project.mcd, {
       theme: "dark",
       title: project.name,
-      associationStyle: "clean",
+      edgeRouting: "orthogonal",
     });
-    expect(darkCleanSvg.startsWith("<svg")).toBe(true);
-    expect(darkCleanSvg).toContain("#0C0D10");
-    expect(darkCleanSvg).toContain("Client");
-    expect(darkCleanSvg).toContain("LigneCommande");
-    expect(darkCleanSvg).toContain("Stocke");
-    expect(darkCleanSvg).toContain("XT");
+    expect(darkOrthoSvg.startsWith("<svg")).toBe(true);
+    expect(darkOrthoSvg).toContain("#0C0D10");
+    expect(darkOrthoSvg).toContain("Client");
+    expect(darkOrthoSvg).toContain("LigneCommande");
+    expect(darkOrthoSvg).toContain("Stocke");
+    expect(darkOrthoSvg).toContain("XT");
 
-    const lightStrictSvg = renderMcdToSvg(project.mcd, {
+    const lightStraightSvg = renderMcdToSvg(project.mcd, {
       theme: "light",
       title: project.name,
-      associationStyle: "strict",
+      edgeRouting: "straight",
     });
-    expect(lightStrictSvg).toContain("#F4F5F7");
-    expect(lightStrictSvg).toContain("Concerne");
+    expect(lightStraightSvg).toContain("#F4F5F7");
+    expect(lightStraightSvg).toContain("Concerne");
   });
 
   it("génère un SVG MLD complet avec flèches de clés étrangères et badges PK/FK", () => {

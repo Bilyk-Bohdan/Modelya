@@ -15,7 +15,10 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import {
+  computeDistributedBorderOffsets,
   resolveNonOverlappingPosition,
+  type EdgeAnchorInput,
+  type HandleSide,
   type MldModel,
   type NodeRect,
   type Position,
@@ -38,7 +41,7 @@ const EDGE_TYPES = {
 function chooseBestHandles(
   from: Position,
   to: Position,
-): { sourceHandle: string; targetHandle: string } {
+): { sourceHandle: HandleSide; targetHandle: HandleSide } {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   if (Math.abs(dx) >= Math.abs(dy)) {
@@ -127,42 +130,58 @@ function MldCanvasInner({
   }, [mld.tables, selectedMldTableId, project.mldOptions.tableOverrides]);
 
   const edges = useMemo<MldFkFlowEdge[]>(() => {
-    const posById = new Map(mld.tables.map((t) => [t.id, t.position]));
-    const list: MldFkFlowEdge[] = [];
+    const tableById = new Map(mld.tables.map((t) => [t.id, t]));
+    const getSize = (id: string) => {
+      const t = tableById.get(id);
+      const rows = Math.max(1, t?.columns.length ?? 1);
+      return { width: 256, height: 42 + rows * 26 };
+    };
+
+    const rawEdges: MldFkFlowEdge[] = [];
+    const anchorInputs: EdgeAnchorInput[] = [];
 
     for (const table of mld.tables) {
-      const pairCounts = new Map<string, number>();
-      const pairSeen = new Map<string, number>();
+      const srcSize = getSize(table.id);
+      const srcCenter = {
+        x: table.position.x + srcSize.width / 2,
+        y: table.position.y + srcSize.height / 2,
+      };
 
       for (const fk of table.foreignKeys) {
-        pairCounts.set(
-          fk.targetTableId,
-          (pairCounts.get(fk.targetTableId) ?? 0) + 1,
-        );
-      }
+        const targetTable = tableById.get(fk.targetTableId);
+        if (!targetTable) continue;
 
-      for (const fk of table.foreignKeys) {
-        const targetPos = posById.get(fk.targetTableId);
-        if (!targetPos) continue;
+        const tgtSize = getSize(targetTable.id);
+        const tgtCenter = {
+          x: targetTable.position.x + tgtSize.width / 2,
+          y: targetTable.position.y + tgtSize.height / 2,
+        };
 
         const isReflexive = fk.targetTableId === table.id;
-        const totalPair = pairCounts.get(fk.targetTableId) ?? 1;
-        const idx = pairSeen.get(fk.targetTableId) ?? 0;
-        pairSeen.set(fk.targetTableId, idx + 1);
-
-        const parallelOffset =
-          !isReflexive && totalPair > 1
-            ? (idx - (totalPair - 1) / 2) * 1.4
-            : 0;
-
-        const handles = isReflexive
-          ? { sourceHandle: "right", targetHandle: "top" }
-          : chooseBestHandles(table.position, targetPos);
+        const handles: { sourceHandle: HandleSide; targetHandle: HandleSide } =
+          isReflexive
+            ? { sourceHandle: "right", targetHandle: "top" }
+            : chooseBestHandles(srcCenter, tgtCenter);
 
         const isSelected = selectedMldTableId === table.id;
+        const edgeId = `fk:${table.id}:${fk.name}`;
 
-        list.push({
-          id: `fk:${table.id}:${fk.name}`,
+        if (!isReflexive) {
+          anchorInputs.push({
+            id: edgeId,
+            sourceId: table.id,
+            sourceSide: handles.sourceHandle,
+            sourceCenter: srcCenter,
+            sourceSize: srcSize,
+            targetId: fk.targetTableId,
+            targetSide: handles.targetHandle,
+            targetCenter: tgtCenter,
+            targetSize: tgtSize,
+          });
+        }
+
+        rawEdges.push({
+          id: edgeId,
           type: "mldFkEdge",
           source: table.id,
           target: fk.targetTableId,
@@ -179,14 +198,25 @@ function MldCanvasInner({
             fkColumns: fk.columns,
             onDelete: fk.onDelete,
             isReflexive,
-            parallelOffset,
             sourceTableId: table.id,
           },
         });
       }
     }
 
-    return list;
+    const offsets = computeDistributedBorderOffsets(anchorInputs);
+    return rawEdges.map((edge) => {
+      const off = offsets.get(edge.id);
+      if (!off || !edge.data) return edge;
+      return {
+        ...edge,
+        data: {
+          ...edge.data,
+          sourceBorderOffset: off.sourceBorderOffset,
+          targetBorderOffset: off.targetBorderOffset,
+        },
+      };
+    });
   }, [mld.tables, selectedMldTableId]);
 
   const handleNodesChange: OnNodesChange<MldTableFlowNode> = useCallback(

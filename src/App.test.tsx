@@ -63,7 +63,6 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
       resolvedTheme: "light",
       activeView: "mcd",
       inspectorOpen: true,
-      mcdAssociationStyle: "clean",
       edgeRoutingStyle: "orthogonal",
     });
     const initialProject = createEcommerceExampleProject();
@@ -106,15 +105,6 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     expect(screen.getByText("Modelya")).toBeInTheDocument();
     expect(screen.getByText("Sans limite d'entités")).toBeInTheDocument();
     expect(screen.getByRole("toolbar", { name: "Outils MCD" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Épuré" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Merise strict" }));
-    expect(screen.getByRole("button", { name: "Merise strict" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
     expect(screen.getByRole("button", { name: "Orthogonaux" })).toHaveAttribute(
       "aria-pressed",
       "true",

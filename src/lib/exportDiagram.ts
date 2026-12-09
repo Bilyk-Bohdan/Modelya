@@ -10,24 +10,20 @@ import {
 } from "@/core";
 import { saveBinaryFile, saveTextFile } from "@/lib/fileService";
 import type { ResolvedTheme } from "@/lib/theme";
-import type {
-  EdgeRoutingStyle,
-  McdAssociationStyle,
-} from "@/store/uiStore";
+import type { EdgeRoutingStyle } from "@/store/uiStore";
 
 interface DiagramExportParams {
   project: ModelyaProject;
   mld: MldModel;
   view: WorkspaceView;
   theme: ResolvedTheme;
-  associationStyle: McdAssociationStyle;
   edgeRouting: EdgeRoutingStyle;
 }
 
 function buildDiagramSvg(
   params: DiagramExportParams,
 ): { svg: string; suffix: "mcd" | "mld" } {
-  const { project, mld, view, theme, associationStyle, edgeRouting } = params;
+  const { project, mld, view, theme, edgeRouting } = params;
   if (view === "mld") {
     return {
       svg: renderMldToSvg(mld, { theme, title: project.name, edgeRouting }),
@@ -38,7 +34,6 @@ function buildDiagramSvg(
     svg: renderMcdToSvg(project.mcd, {
       theme,
       title: project.name,
-      associationStyle,
       edgeRouting,
     }),
     suffix: "mcd",

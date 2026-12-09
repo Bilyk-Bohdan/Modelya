@@ -12,6 +12,7 @@ import {
   KeyRound,
   Plus,
   PlusSquare,
+  RotateCcw,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -299,6 +300,7 @@ export function Inspector({
     addAssociationLink,
     updateAssociationLink,
     deleteAssociationLink,
+    resetAssociationPosition,
     updateInheritance,
     toggleInheritanceChild,
     deleteInheritance,
@@ -487,11 +489,26 @@ export function Inspector({
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
-              <CircleDot className="h-4 w-4 text-merise-association" />
-              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
-                Association
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CircleDot className="h-4 w-4 text-merise-association" />
+                <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                  Association
+                </h2>
+              </div>
+              {selectedAssociation.manualPosition && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    resetAssociationPosition(selectedAssociation.id)
+                  }
+                  title="Réactiver le suivi automatique au milieu des entités"
+                  className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-subtle px-2 py-0.5 text-[10px] font-medium text-secondary hover:border-border hover:text-foreground"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  Recentrer
+                </button>
+              )}
             </div>
 
             <div className="space-y-2.5">

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+  computeAssociationAutoPosition,
   computeMcdAutoLayout,
   computeMldAutoLayout,
   createEcommerceExampleProject,
@@ -250,6 +251,7 @@ interface ProjectState {
     patch: Partial<Omit<McdAssociationLink, "id">>,
   ) => void;
   deleteAssociationLink: (assocId: string, linkId: string) => void;
+  resetAssociationPosition: (assocId: string) => void;
 
   // Inheritances
   addInheritance: (position?: Position) => string;
@@ -1094,6 +1096,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       })),
     ),
 
+  resetAssociationPosition: (assocId) =>
+    set((state) =>
+      commitMcdMutation(state, (mcd) => ({
+        ...mcd,
+        associations: mcd.associations.map((a) =>
+          a.id === assocId
+            ? {
+                ...a,
+                manualPosition: false,
+                position: computeAssociationAutoPosition(a, mcd.entities),
+              }
+            : a,
+        ),
+      })),
+    ),
+
   addInheritance: (position) => {
     const id = makeId("inh");
     set((state) => {
@@ -1175,18 +1193,29 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         state,
         (mcd) => {
           if (kind === "entity") {
+            const nextEntities = mcd.entities.map((e) =>
+              e.id === id ? { ...e, position } : e,
+            );
+            // Auto-follow: re-center connected associations unless manually positioned by the user
+            const nextAssociations = mcd.associations.map((assoc) => {
+              if (assoc.manualPosition) return assoc;
+              if (!assoc.links.some((l) => l.entityId === id)) return assoc;
+              return {
+                ...assoc,
+                position: computeAssociationAutoPosition(assoc, nextEntities),
+              };
+            });
             return {
               ...mcd,
-              entities: mcd.entities.map((e) =>
-                e.id === id ? { ...e, position } : e,
-              ),
+              entities: nextEntities,
+              associations: nextAssociations,
             };
           }
           if (kind === "association") {
             return {
               ...mcd,
               associations: mcd.associations.map((a) =>
-                a.id === id ? { ...a, position } : a,
+                a.id === id ? { ...a, position, manualPosition: true } : a,
               ),
             };
           }
@@ -1225,18 +1254,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
         const assocId = makeId("assoc");
         const count = state.project.mcd.associations.length + 1;
-        const pos: Position =
-          entA.id === entB.id
-            ? { x: entA.position.x + 330, y: entA.position.y + 20 }
-            : {
-                x: Math.round((entA.position.x + entB.position.x) / 2 + 20),
-                y: Math.round((entA.position.y + entB.position.y) / 2 + 20),
-              };
-
-        const newAssoc: McdAssociation = {
+        const draftAssoc: McdAssociation = {
           id: assocId,
           name: `Assoc${count}`,
-          position: pos,
+          position: { x: 0, y: 0 },
+          manualPosition: false,
           attributes: [],
           links: [
             {
@@ -1254,6 +1276,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                   : { min: "1", max: "1" },
             },
           ],
+        };
+        const newAssoc: McdAssociation = {
+          ...draftAssoc,
+          position: computeAssociationAutoPosition(
+            draftAssoc,
+            state.project.mcd.entities,
+          ),
         };
 
         return commitMcdMutation(
