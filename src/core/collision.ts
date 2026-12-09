@@ -6,8 +6,23 @@ export interface NodeRect {
   y: number;
   width: number;
   height: number;
-  /** Optional custom minimum clearance padding for this specific obstacle */
+  /** Optional uniform minimum clearance padding for this obstacle */
   padding?: number;
+  /** Optional horizontal minimum clearance padding (overrides `padding` on X axis) */
+  paddingX?: number;
+  /** Optional vertical minimum clearance padding (overrides `padding` on Y axis) */
+  paddingY?: number;
+}
+
+function getObstaclePadding(
+  obs: Omit<NodeRect, "id">,
+  defaultPadding: number,
+): { padX: number; padY: number } {
+  const base = obs.padding ?? defaultPadding;
+  return {
+    padX: obs.paddingX ?? base,
+    padY: obs.paddingY ?? base,
+  };
 }
 
 export function rectsOverlap(
@@ -15,19 +30,23 @@ export function rectsOverlap(
   b: Omit<NodeRect, "id">,
   defaultPadding = 20,
 ): boolean {
-  const pad = Math.max(a.padding ?? 0, b.padding ?? defaultPadding);
+  const pa = getObstaclePadding(a, 0);
+  const pb = getObstaclePadding(b, defaultPadding);
+  const padX = Math.max(pa.padX, pb.padX);
+  const padY = Math.max(pa.padY, pb.padY);
+
   return (
-    a.x < b.x + b.width + pad &&
-    a.x + a.width + pad > b.x &&
-    a.y < b.y + b.height + pad &&
-    a.y + a.height + pad > b.y
+    a.x < b.x + b.width + padX &&
+    a.x + a.width + padX > b.x &&
+    a.y < b.y + b.height + padY &&
+    a.y + a.height + padY > b.y
   );
 }
 
 /**
  * Prevents a dragged node from overlapping any other node or protected label zone.
- * Resolves collisions using the minimum translation vector (so the node slides
- * cleanly along the neighbor's border) and falls back to `fallback` if wedged.
+ * Supports directional paddingX/paddingY (e.g. extra horizontal clearance between
+ * two entities connected by a direct-binary verb so cardinalities never hit the verb).
  */
 export function resolveNonOverlappingPosition(
   desired: Position,
@@ -44,15 +63,15 @@ export function resolveNonOverlappingPosition(
   for (let iter = 0; iter < MAX_ITERATIONS; iter += 1) {
     let moved = false;
     for (const obs of obstacles) {
-      const pad = obs.padding ?? defaultPadding;
-      if (!rectsOverlap({ x, y, width, height }, obs, pad)) {
+      if (!rectsOverlap({ x, y, width, height }, obs, defaultPadding)) {
         continue;
       }
 
-      const pushLeft = obs.x - pad - width - x;
-      const pushRight = obs.x + obs.width + pad - x;
-      const pushUp = obs.y - pad - height - y;
-      const pushDown = obs.y + obs.height + pad - y;
+      const { padX, padY } = getObstaclePadding(obs, defaultPadding);
+      const pushLeft = obs.x - padX - width - x;
+      const pushRight = obs.x + obs.width + padX - x;
+      const pushUp = obs.y - padY - height - y;
+      const pushDown = obs.y + obs.height + padY - y;
 
       const candidates: Array<{ dx: number; dy: number; dist: number }> = [
         { dx: pushLeft, dy: 0, dist: Math.abs(pushLeft) },
@@ -73,7 +92,7 @@ export function resolveNonOverlappingPosition(
   }
 
   const stillColliding = obstacles.some((obs) =>
-    rectsOverlap({ x, y, width, height }, obs, obs.padding ?? defaultPadding),
+    rectsOverlap({ x, y, width, height }, obs, defaultPadding),
   );
   if (stillColliding) {
     return { x: Math.round(fallback.x), y: Math.round(fallback.y) };
@@ -94,7 +113,7 @@ export function findFreeSpawnPosition(
 ): Position {
   if (
     !obstacles.some((obs) =>
-      rectsOverlap({ ...desired, width, height }, obs, obs.padding ?? defaultPadding),
+      rectsOverlap({ ...desired, width, height }, obs, defaultPadding),
     )
   ) {
     return { x: Math.round(desired.x), y: Math.round(desired.y) };
@@ -111,11 +130,7 @@ export function findFreeSpawnPosition(
         };
         if (
           !obstacles.some((obs) =>
-            rectsOverlap(
-              { ...candidate, width, height },
-              obs,
-              obs.padding ?? defaultPadding,
-            ),
+            rectsOverlap({ ...candidate, width, height }, obs, defaultPadding),
           )
         ) {
           return { x: Math.round(candidate.x), y: Math.round(candidate.y) };

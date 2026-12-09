@@ -81,8 +81,8 @@ export function computeMcdAutoLayout(mcd: McdModel): McdModel {
   }
 
   const rootEntities = mcd.entities.filter((e) => !childSet.has(e.id));
-  const COL_GAP = 320;
-  const ROW_GAP = 260;
+  const COL_GAP = 470;
+  const ROW_GAP = 310;
   const START_X = 80;
   const START_Y = 80;
 

@@ -158,7 +158,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "ent_ligne",
           name: "LigneCommande",
-          position: { x: 430, y: 520 },
+          position: { x: 520, y: 520 },
           comment: "Entité faible identifiée relativement à sa commande",
           attributes: [
             {
@@ -189,7 +189,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "ent_produit",
           name: "Produit",
-          position: { x: 760, y: 280 },
+          position: { x: 960, y: 280 },
           groupId: "grp_catalogue",
           attributes: [
             {
@@ -231,7 +231,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "ent_categorie",
           name: "Categorie",
-          position: { x: 760, y: 40 },
+          position: { x: 960, y: 40 },
           groupId: "grp_catalogue",
           attributes: [
             {
@@ -255,7 +255,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "ent_entrepot",
           name: "Entrepot",
-          position: { x: 1120, y: 280 },
+          position: { x: 1360, y: 280 },
           groupId: "grp_catalogue",
           attributes: [
             {
@@ -363,7 +363,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "assoc_sous_cat",
           name: "SousCategorie",
-          position: { x: 1120, y: 60 },
+          position: { x: 1360, y: 60 },
           attributes: [],
           links: [
             {
@@ -382,7 +382,7 @@ export function createEcommerceExampleProject(): ModelyaProject {
         {
           id: "assoc_stocke",
           name: "Stocke",
-          position: { x: 950, y: 500 },
+          position: { x: 1160, y: 520 },
           comment: "Quantité disponible d'un produit par entrepôt",
           attributes: [
             {

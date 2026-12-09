@@ -88,4 +88,29 @@ describe("Anti-chevauchement des tables/entités (collision)", () => {
       rectsOverlap({ ...pos, width: 140, height: 40 }, cardinalityObstacle, 10),
     ).toBe(false);
   });
+
+  it("maintient une distance minimale directionnelle entre deux entités reliées par un verbe direct", () => {
+    const linkedEntity: NodeRect = {
+      id: "entity:ligne",
+      x: 100,
+      y: 200,
+      width: 240,
+      height: 160,
+      paddingX: 230,
+      paddingY: 144,
+    };
+
+    // Tentative de placer Produit trop près horizontalement (160px de gap < 230px requis)
+    const pos = resolveNonOverlappingPosition(
+      { x: 500, y: 200 },
+      240,
+      160,
+      [linkedEntity],
+      { x: 600, y: 200 },
+      28,
+    );
+
+    const horizontalGap = pos.x - (linkedEntity.x + linkedEntity.width);
+    expect(horizontalGap).toBeGreaterThanOrEqual(230);
+  });
 });

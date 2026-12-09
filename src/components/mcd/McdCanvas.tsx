@@ -500,21 +500,58 @@ function McdCanvasInner({
       const rectById = new Map(rects.map((r) => [r.id, r]));
       const obstacles: NodeRect[] = [];
 
-      // 1. All other nodes with adaptive padding:
-      //    - Association <-> Entity needs extra clearance (60px) so it never sits on cardinalities
-      //    - Entity <-> Entity keeps comfortable separation (28px)
+      // Pre-compute required clearance between pairs of entities linked by a direct-binary verb
+      // so the two cardinality pills + centered verb pill NEVER overlap each other.
+      const directPairClearance = new Map<
+        string,
+        { padX: number; padY: number }
+      >();
+      for (const edge of edges) {
+        if (edge.data?.kind !== "direct-binary") continue;
+        const verbLen = (edge.data.verbLabel ?? "Association").length;
+        const estimatedVerbWidth = Math.max(88, verbLen * 7.8 + 42);
+        // Horizontal: left card (50) + gap (14) + verb + gap (14) + right card (50)
+        const requiredPadX = Math.round(estimatedVerbWidth + 132);
+        // Vertical: top card (34) + gap (12) + verb (34) + gap (12) + bottom card (34) + margin
+        const requiredPadY = 144;
+
+        const pairKey = [edge.source, edge.target].sort().join("::");
+        const prev = directPairClearance.get(pairKey);
+        directPairClearance.set(pairKey, {
+          padX: Math.max(prev?.padX ?? 0, requiredPadX),
+          padY: Math.max(prev?.padY ?? 0, requiredPadY),
+        });
+      }
+
+      // 1. All other nodes with adaptive directional padding:
+      //    - Association <-> Entity: extra clearance (72x64) so it never hits cardinalities
+      //    - Direct-binary connected Entity <-> Entity: clearance sized for card + verb + card
+      //    - Other nodes: comfortable separation (28px)
       for (const r of rects) {
         if (r.id === draggedId) continue;
         const isAssocVsEntity =
           (draggedType === "mcdAssociation" && r.nodeType === "mcdEntity") ||
           (draggedType === "mcdEntity" && r.nodeType === "mcdAssociation");
+
+        const pairKey = [draggedId, r.id].sort().join("::");
+        const directClearance = directPairClearance.get(pairKey);
+
         obstacles.push({
           id: r.id,
           x: r.x,
           y: r.y,
           width: r.width,
           height: r.height,
-          padding: isAssocVsEntity ? 60 : 28,
+          paddingX: directClearance
+            ? directClearance.padX
+            : isAssocVsEntity
+              ? 74
+              : 28,
+          paddingY: directClearance
+            ? directClearance.padY
+            : isAssocVsEntity
+              ? 66
+              : 28,
         });
       }
 
