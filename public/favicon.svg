@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#1E1B4B" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </linearGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="208" fill="url(#bg)" />
+  <!-- Connection lines -->
+  <line x1="330" y1="360" x2="512" y2="512" stroke="#A5B4FC" stroke-width="28" stroke-linecap="round" />
+  <line x1="694" y1="664" x2="512" y2="512" stroke="#A5B4FC" stroke-width="28" stroke-linecap="round" />
+  <!-- Top-left Entity -->
+  <rect x="160" y="200" width="260" height="210" rx="28" fill="#FFFFFF" />
+  <path d="M188 200 H392 A28 28 0 0 1 420 228 V276 H160 V228 A28 28 0 0 1 188 200 Z" fill="#6366F1" />
+  <rect x="196" y="308" width="150" height="22" rx="11" fill="#312E81" />
+  <rect x="196" y="352" width="188" height="20" rx="10" fill="#CBD5E1" />
+  <!-- Bottom-right Entity -->
+  <rect x="604" y="614" width="260" height="210" rx="28" fill="#FFFFFF" />
+  <path d="M632 614 H836 A28 28 0 0 1 864 642 V690 H604 V642 A28 28 0 0 1 632 614 Z" fill="#6366F1" />
+  <rect x="640" y="722" width="150" height="22" rx="11" fill="#312E81" />
+  <rect x="640" y="766" width="188" height="20" rx="10" fill="#CBD5E1" />
+  <!-- Center Association Pill -->
+  <rect x="372" y="446" width="280" height="132" rx="66" fill="url(#accent)" stroke="#FFFFFF" stroke-width="20" />
+  <rect x="436" y="501" width="152" height="22" rx="11" fill="#FFFFFF" />
+</svg>
