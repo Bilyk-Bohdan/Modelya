@@ -182,16 +182,16 @@ function AttributeEditorRow({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
         {allowPrimaryKey && (
           <button
             type="button"
             onClick={() => onChange({ isPrimaryKey: !attr.isPrimaryKey })}
             aria-pressed={attr.isPrimaryKey}
-            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
               attr.isPrimaryKey
-                ? "border border-merise-pk/40 text-merise-pk"
-                : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+                ? "border border-merise-pk/45 text-merise-pk"
+                : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
             }`}
             style={
               attr.isPrimaryKey
@@ -200,7 +200,7 @@ function AttributeEditorRow({
             }
           >
             <KeyRound className="h-2.5 w-2.5" />
-            PK
+            Clé primaire
           </button>
         )}
 
@@ -209,26 +209,26 @@ function AttributeEditorRow({
           disabled={attr.isPrimaryKey}
           onClick={() => onChange({ isNullable: !attr.isNullable })}
           aria-pressed={!attr.isNullable}
-          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+          className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
             !attr.isNullable
               ? "border border-border bg-active text-foreground"
-              : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+              : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
           } disabled:opacity-60`}
         >
-          NN
+          Non nul
         </button>
 
         <button
           type="button"
           onClick={() => onChange({ isUnique: !attr.isUnique })}
           aria-pressed={Boolean(attr.isUnique)}
-          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+          className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
             attr.isUnique
               ? "border border-accent-border bg-accent-soft text-accent"
-              : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+              : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
           }`}
         >
-          UQ
+          Unique
         </button>
 
         {canAutoIncrement && (
@@ -238,27 +238,27 @@ function AttributeEditorRow({
               onChange({ isAutoIncrement: !attr.isAutoIncrement })
             }
             aria-pressed={Boolean(attr.isAutoIncrement)}
-            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+            className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
               attr.isAutoIncrement
                 ? "border border-accent-border bg-accent-soft text-accent"
-                : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+                : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
             }`}
           >
-            AI
+            Auto-incrément
           </button>
         )}
-
-        <input
-          type="text"
-          aria-label="Valeur par défaut"
-          value={attr.defaultValue ?? ""}
-          onChange={(e) =>
-            onChange({ defaultValue: e.target.value || undefined })
-          }
-          placeholder="Défaut…"
-          className="ml-auto w-24 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
-        />
       </div>
+
+      <input
+        type="text"
+        aria-label="Valeur par défaut"
+        value={attr.defaultValue ?? ""}
+        onChange={(e) =>
+          onChange({ defaultValue: e.target.value || undefined })
+        }
+        placeholder="Valeur par défaut (optionnel)…"
+        className="w-full rounded-md border border-border-subtle bg-surface px-2 py-1 font-mono text-[10.5px] text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+      />
     </div>
   );
 }

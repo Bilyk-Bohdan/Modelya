@@ -123,14 +123,32 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     // Ajouter une entité depuis la barre d'outils MCD
     fireEvent.click(screen.getByRole("button", { name: "Entité" }));
 
-    // L'inspecteur bascule sur l'édition de la nouvelle entité
+    // L'inspecteur bascule sur l'édition de la nouvelle entité avec les libellés complets
     const nameInput = screen.getByLabelText("Nom de l'entité");
     fireEvent.change(nameInput, { target: { value: "FactureClient" } });
+    expect(screen.getAllByRole("button", { name: "Clé primaire" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Non nul" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Unique" }).length).toBeGreaterThan(0);
 
-    // Basculer sur l'onglet SQL -> la nouvelle table facture_client apparaît immédiatement
+    // Le menu contextuel flottant sur l'entité sélectionnée permet d'ajouter directement un attribut
+    const entityToolbar = screen.getByRole("toolbar", {
+      name: "Actions pour FactureClient",
+    });
+    expect(entityToolbar).toBeInTheDocument();
+    fireEvent.click(entityToolbar.querySelector("button")!);
+    fireEvent.change(screen.getByLabelText("Nom du nouvel attribut"), {
+      target: { value: "referenceExterne" },
+    });
+    // Activer Unique dans le formulaire flottant et valider
+    const uniqueBtns = screen.getAllByRole("button", { name: "Unique" });
+    fireEvent.click(uniqueBtns[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter l'attribut/i }));
+
+    // Basculer sur l'onglet SQL -> la nouvelle table facture_client et son attribut unique apparaissent immédiatement
     fireEvent.click(screen.getByRole("button", { name: "SQL" }));
     const output = screen.getByTestId("sql-output");
     expect(output.textContent).toContain("CREATE TABLE facture_client");
+    expect(output.textContent).toContain("reference_externe VARCHAR(100) NOT NULL UNIQUE");
 
     // Passage au dialecte SQLite et stratégie single_table
     fireEvent.click(screen.getByRole("button", { name: "SQLite" }));

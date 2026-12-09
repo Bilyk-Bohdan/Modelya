@@ -268,3 +268,7 @@
 .react-flow__nodes {
   z-index: 20 !important;
 }
+
+.react-flow__node-toolbar {
+  z-index: 50 !important;
+}
