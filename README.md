@@ -1,20 +1,28 @@
 # Modelya
 
+[![Release v1.0.0](https://img.shields.io/badge/Download-Modelya%20v1.0.0-4F46E5?style=for-the-badge)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel%20(.dmg)-111318?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-64%20bits%20(.exe%20%2F%20.msi)-0284C7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
+[![License: MIT](https://img.shields.io/badge/Licence-MIT-059669?style=for-the-badge)](LICENSE)
+
 Application desktop **open-source (MIT)** pour **macOS et Windows** d'édition de schémas **Merise** (**MCD, MLD et génération SQL**) **sans aucune limite d'entités**. Alternative libre, légère et moderne à JMerise.
 
 ---
 
-## Téléchargement (v1.0.0 — macOS & Windows)
+## Télécharger Modelya (v1.0.0)
 
-Téléchargez la dernière version directement depuis la page **[GitHub Releases](https://github.com/Bilyk-Bohdan/Modelya/releases)** :
+Accédez directement à la dernière release prête à l'emploi (aucune installation technique requise) :
 
-- **macOS (Apple Silicon M1/M2/M3/M4 & Intel)** : installateur `.dmg` (`aarch64` / `x86_64`)
-- **Windows (64 bits)** : installateur `.exe` (NSIS) ou `.msi`
+👉 **[Télécharger Modelya v1.0.0 (macOS & Windows)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)**
 
-Les binaires sont compilés et publiés automatiquement via GitHub Actions à chaque tag `v*` (branche de sauvegarde v1 : `release/v1.0`).
+| Système | Fichier à télécharger | Installation |
+| --- | --- | --- |
+| **macOS (Apple Silicon M1/M2/M3/M4)** | `Modelya_1.0.0_aarch64.dmg` | Ouvrir le `.dmg` et glisser **Modelya** dans *Applications* |
+| **macOS (Intel)** | `Modelya_1.0.0_x64.dmg` | Ouvrir le `.dmg` et glisser **Modelya** dans *Applications* |
+| **Windows (64 bits)** | `Modelya_1.0.0_x64-setup.exe` (ou `.msi`) | Double-cliquer sur l'installateur `.exe` |
 
-> **Note concernant les builds non signés** :
-> - **macOS** : si Gatekeeper bloque la première ouverture, faites un clic droit sur `Modelya.app` → **Ouvrir**, ou exécutez `xattr -cr /Applications/Modelya.app`.
+> **Premier lancement (application open-source non signée)** :
+> - **macOS** : faites un clic droit sur `Modelya.app` → **Ouvrir** (ou *Réglages Système → Confidentialité et sécurité → Ouvrir quand même*).
 > - **Windows** : si Windows SmartScreen affiche un avertissement, cliquez sur **Informations complémentaires** → **Exécuter quand même**.
 
 ---
@@ -36,7 +44,7 @@ Les binaires sont compilés et publiés automatiquement via GitHub Actions à ch
 
 ### Génération SQL multi-dialectes & Exports
 - **SQL** : **PostgreSQL**, **MySQL 8+ (InnoDB / utf8mb4)** et **SQLite 3** (`PRAGMA foreign_keys = ON`, mapping des types, contraintes `PRIMARY KEY` / `FOREIGN KEY` / `UNIQUE`, index, copie en un clic et export `.sql`).
-- **Format ouvert `.modelya`** : JSON lisible et Git-friendly (Ouvrir, Enregistrer, Enregistrer sous en mode Desktop Tauri ou Web).
+- **Format ouvert `.modelya`** : JSON lisible et Git-friendly (Ouvrir, Enregistrer, Enregistrer sous).
 - **Exports de diagrammes complets** (MCD ou MLD, thème clair ou sombre, sans troncature) : **SVG vectoriel**, **PNG haute résolution (2x Retina)** et **PDF** imprimable.
 
 ### Espace de travail moderne
@@ -63,36 +71,6 @@ Les binaires sont compilés et publiés automatiquement via GitHub Actions à ch
 - **Desktop** : [Tauri v2](https://v2.tauri.app/) (Rust — installateurs légers pour macOS Apple Silicon/Intel et Windows)
 - **Frontend** : React 19, TypeScript, Vite, Tailwind CSS v4, [React Flow (`@xyflow/react`)](https://reactflow.dev/), Zustand
 - **Tests** : Vitest & Testing Library
-
----
-
-## Développement local
-
-### Prérequis
-- [Node.js 22+](https://nodejs.org/) et [pnpm](https://pnpm.io/) (`pnpm env use --global 22` si besoin)
-- [Rust (toolchain stable)](https://rustup.rs/) pour lancer ou compiler l'application desktop Tauri
-- Sous Linux uniquement : `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`
-
-### Commandes
-
-```bash
-# Installer les dépendances frontend
-pnpm install
-
-# Lancer le frontend en mode développement (http://localhost:1420)
-pnpm dev
-
-# Lancer l'application desktop Tauri complète
-pnpm tauri:dev
-
-# Vérifier les types, le lint et exécuter les tests unitaires
-pnpm typecheck
-pnpm lint
-pnpm test
-
-# Compiler le bundle desktop de production (.dmg / .exe / .msi)
-pnpm tauri:build
-```
 
 ---
 
