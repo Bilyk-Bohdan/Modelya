@@ -1,0 +1,117 @@
+import {
+  CircleDot,
+  GitBranch,
+  LayoutGrid,
+  PlusSquare,
+  Redo2,
+  Search,
+  Undo2,
+} from "lucide-react";
+
+interface McdToolbarProps {
+  onAddEntity: () => void;
+  onAddAssociation: () => void;
+  onAddInheritance: () => void;
+  onAutoLayout: () => void;
+  onOpenSearch: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export function McdToolbar({
+  onAddEntity,
+  onAddAssociation,
+  onAddInheritance,
+  onAutoLayout,
+  onOpenSearch,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+}: McdToolbarProps) {
+  return (
+    <div
+      role="toolbar"
+      aria-label="Outils MCD"
+      className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-elevated/95 p-1 shadow-float backdrop-blur-md"
+    >
+      <button
+        type="button"
+        onClick={onAddEntity}
+        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <PlusSquare className="h-3.5 w-3.5 text-merise-entity" />
+        Entité
+      </button>
+
+      <button
+        type="button"
+        onClick={onAddAssociation}
+        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <CircleDot className="h-3.5 w-3.5 text-merise-association" />
+        Association
+      </button>
+
+      <button
+        type="button"
+        onClick={onAddInheritance}
+        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <GitBranch className="h-3.5 w-3.5 text-merise-inheritance" />
+        Héritage
+      </button>
+
+      <span className="mx-0.5 h-5 w-px bg-border-subtle" aria-hidden="true" />
+
+      <button
+        type="button"
+        onClick={onUndo}
+        disabled={!canUndo}
+        aria-label="Annuler"
+        title="Annuler (⌘Z / Ctrl+Z)"
+        className="flex h-7 w-7 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <Undo2 className="h-3.5 w-3.5" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onRedo}
+        disabled={!canRedo}
+        aria-label="Rétablir"
+        title="Rétablir (⌘⇧Z / Ctrl+Y)"
+        className="flex h-7 w-7 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <Redo2 className="h-3.5 w-3.5" />
+      </button>
+
+      <span className="mx-0.5 h-5 w-px bg-border-subtle" aria-hidden="true" />
+
+      <button
+        type="button"
+        onClick={onAutoLayout}
+        title="Réorganiser automatiquement le schéma"
+        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-secondary transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <LayoutGrid className="h-3.5 w-3.5" />
+        Auto-layout
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpenSearch}
+        title="Recherche rapide (⌘K / Ctrl+K)"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle px-2.5 py-1 text-xs text-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <Search className="h-3 w-3" />
+        <span>Rechercher</span>
+        <kbd className="rounded bg-surface px-1 font-mono text-[10px] text-muted">
+          ⌘K
+        </kbd>
+      </button>
+    </div>
+  );
+}

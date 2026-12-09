@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -9,26 +9,23 @@ import {
   type Node,
 } from "@xyflow/react";
 import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
   Code2,
   Database,
-  FilePlus2,
   Infinity as InfinityIcon,
   Layers,
   Monitor,
   Moon,
   PanelRight,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import {
-  MODELYA_SCHEMA_VERSION,
   transformMcdToMld,
   validateMcd,
+  type Position,
   type WorkspaceView,
 } from "@/core";
+import { Inspector } from "@/components/Inspector";
+import { McdCanvas } from "@/components/mcd/McdCanvas";
 import { SqlView } from "@/components/SqlView";
 import { isTauri } from "@/lib/platform";
 import {
@@ -37,7 +34,10 @@ import {
   syncNativeWindowTheme,
   type ThemePreference,
 } from "@/lib/theme";
-import { useProjectStore } from "@/store/projectStore";
+import {
+  useProjectStore,
+  type EditorSelection,
+} from "@/store/projectStore";
 import { useUiStore } from "@/store/uiStore";
 
 const VIEW_TABS: Array<{
@@ -76,8 +76,8 @@ const THEME_OPTIONS: Array<{
   { id: "system", label: "Thème système", icon: Monitor },
 ];
 
-const INITIAL_NODES: Node[] = [];
-const INITIAL_EDGES: Edge[] = [];
+const EMPTY_NODES: Node[] = [];
+const EMPTY_EDGES: Edge[] = [];
 
 export default function App() {
   const {
@@ -91,7 +91,11 @@ export default function App() {
     toggleInspector,
   } = useUiStore();
 
-  const { project, loadExampleProject, loadEmptyProject } = useProjectStore();
+  const { project, setSelection } = useProjectStore();
+  const [focusRequest, setFocusRequest] = useState<{
+    position: Position;
+    nonce: number;
+  } | null>(null);
 
   const diagnostics = useMemo(() => validateMcd(project.mcd), [project.mcd]);
   const mld = useMemo(
@@ -111,12 +115,17 @@ export default function App() {
     return subscribeToSystemTheme(setSystemTheme);
   }, [setSystemTheme]);
 
+  const handleFocusNode = useCallback(
+    (target: EditorSelection, position: Position) => {
+      setSelection(target);
+      setActiveView("mcd");
+      setFocusRequest({ position, nonce: Date.now() });
+    },
+    [setSelection, setActiveView],
+  );
+
   const desktopMode = isTauri();
   const activeTabMeta = VIEW_TABS.find((tab) => tab.id === activeView)!;
-  const errorCount = diagnostics.filter((d) => d.severity === "error").length;
-  const warningCount = diagnostics.filter(
-    (d) => d.severity === "warning",
-  ).length;
 
   return (
     <div className="flex h-screen w-screen flex-col bg-canvas text-foreground">
@@ -221,13 +230,19 @@ export default function App() {
       {/* Zone principale */}
       <div className="flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1 bg-canvas">
-          {activeView === "sql" ? (
+          {activeView === "mcd" ? (
+            <McdCanvas
+              resolvedTheme={resolvedTheme}
+              diagnostics={diagnostics}
+              focusRequest={focusRequest}
+            />
+          ) : activeView === "sql" ? (
             <SqlView mld={mld} diagnostics={diagnostics} />
           ) : (
             <div className="relative h-full w-full">
               <ReactFlow
-                nodes={INITIAL_NODES}
-                edges={INITIAL_EDGES}
+                nodes={EMPTY_NODES}
+                edges={EMPTY_EDGES}
                 className={resolvedTheme}
                 onlyRenderVisibleElements
                 fitView
@@ -250,36 +265,19 @@ export default function App() {
                     {project.name}
                   </h1>
                   <p className="mt-2 text-xs leading-relaxed text-secondary">
-                    {activeView === "mcd" ? (
-                      <>
-                        {project.mcd.entities.length} entité
-                        {project.mcd.entities.length > 1 ? "s" : ""},{" "}
-                        {project.mcd.associations.length} association
-                        {project.mcd.associations.length > 1 ? "s" : ""} et{" "}
-                        {project.mcd.inheritances.length} héritage
-                        {project.mcd.inheritances.length > 1 ? "s" : ""} (format{" "}
-                        <code className="rounded border border-border-subtle bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                          .modelya
-                        </code>{" "}
-                        v{MODELYA_SCHEMA_VERSION}). L&apos;éditeur visuel sur
-                        canvas arrive au Jalon 3.
-                      </>
-                    ) : (
-                      <>
-                        {mld.tables.length} table
-                        {mld.tables.length > 1 ? "s" : ""} dérivée
-                        {mld.tables.length > 1 ? "s" : ""} en temps réel depuis
-                        le MCD. Ouvrez l&apos;onglet{" "}
-                        <button
-                          type="button"
-                          onClick={() => setActiveView("sql")}
-                          className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
-                        >
-                          SQL
-                        </button>{" "}
-                        pour inspecter le DDL généré.
-                      </>
-                    )}
+                    {mld.tables.length} table
+                    {mld.tables.length > 1 ? "s" : ""} dérivée
+                    {mld.tables.length > 1 ? "s" : ""} en temps réel depuis le
+                    MCD. La vue visuelle interactive MLD arrive au Jalon 4 —
+                    vous pouvez déjà consulter le DDL dans{" "}
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("sql")}
+                      className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+                    >
+                      SQL
+                    </button>
+                    .
                   </p>
                 </div>
               </div>
@@ -289,119 +287,14 @@ export default function App() {
 
         {/* Panneau inspecteur latéral */}
         {inspectorOpen && (
-          <aside
-            aria-label="Inspecteur"
-            className="flex w-72 shrink-0 flex-col border-l border-border-subtle bg-surface p-4"
-          >
-            <h2 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-              Inspecteur
-            </h2>
-
-            {/* Projet actif */}
-            <div className="mt-3 rounded-lg border border-border-subtle bg-subtle p-3">
-              <p className="text-xs font-semibold text-foreground">
-                {project.name}
-              </p>
-              <dl className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
-                <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Entités</dt>
-                  <dd className="font-medium text-foreground">
-                    {project.mcd.entities.length}
-                  </dd>
-                </div>
-                <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Assocs</dt>
-                  <dd className="font-medium text-foreground">
-                    {project.mcd.associations.length}
-                  </dd>
-                </div>
-                <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Héritages</dt>
-                  <dd className="font-medium text-foreground">
-                    {project.mcd.inheritances.length}
-                  </dd>
-                </div>
-                <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Tables MLD</dt>
-                  <dd className="font-medium text-accent">
-                    {mld.tables.length}
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="mt-2.5 flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={loadExampleProject}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-hover"
-                >
-                  <Sparkles className="h-3 w-3 text-accent" />
-                  Exemple
-                </button>
-                <button
-                  type="button"
-                  onClick={loadEmptyProject}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-foreground"
-                >
-                  <FilePlus2 className="h-3 w-3" />
-                  Vide
-                </button>
-              </div>
-            </div>
-
-            {/* Validation Merise en direct */}
-            <div className="mt-4 flex min-h-0 flex-1 flex-col">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-                  Validation Merise
-                </h3>
-                {errorCount === 0 && warningCount === 0 ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-merise-fk">
-                    <CheckCircle2 className="h-3 w-3" />
-                    OK
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-muted">
-                    {errorCount} err · {warningCount} avert
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
-                {diagnostics.length === 0 ? (
-                  <p className="text-xs leading-relaxed text-secondary">
-                    Aucun problème détecté sur le modèle conceptuel.
-                  </p>
-                ) : (
-                  diagnostics.map((diag) => (
-                    <div
-                      key={diag.id}
-                      className="flex items-start gap-2 rounded-lg border border-border-subtle bg-subtle p-2 text-[11px] leading-snug"
-                    >
-                      {diag.severity === "error" ? (
-                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-merise-error" />
-                      ) : (
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-merise-warning" />
-                      )}
-                      <span className="text-secondary">{diag.message}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-[11px] text-muted">
-              <span>
-                Vue :{" "}
-                <strong className="font-medium text-foreground">
-                  {activeTabMeta.label}
-                </strong>
-              </span>
-              <span className="capitalize">
-                {resolvedTheme === "dark" ? "Sombre" : "Clair"}
-              </span>
-            </div>
-          </aside>
+          <Inspector
+            activeView={activeView}
+            activeViewLabel={activeTabMeta.label}
+            resolvedTheme={resolvedTheme}
+            mld={mld}
+            diagnostics={diagnostics}
+            onFocusNode={handleFocusNode}
+          />
         )}
       </div>
     </div>

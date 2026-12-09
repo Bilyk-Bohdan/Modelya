@@ -1,0 +1,160 @@
+import type { McdModel, Position } from "./types";
+
+/**
+ * Deterministic Merise MCD auto-layout:
+ * - Places inheritance parents above their children in balanced columns
+ * - Places remaining entities in a clean grid
+ * - Centers every association at the barycenter of its connected entities
+ *   (with a small vertical offset for reflexive associations)
+ */
+export function computeMcdAutoLayout(mcd: McdModel): McdModel {
+  const entityPositions = new Map<string, Position>();
+
+  const childSet = new Set<string>();
+  const parentToChildren = new Map<string, string[]>();
+  for (const inh of mcd.inheritances) {
+    parentToChildren.set(inh.parentEntityId, [...inh.childEntityIds]);
+    for (const childId of inh.childEntityIds) {
+      childSet.add(childId);
+    }
+  }
+
+  const rootEntities = mcd.entities.filter((e) => !childSet.has(e.id));
+  const COL_GAP = 320;
+  const ROW_GAP = 260;
+  const START_X = 80;
+  const START_Y = 80;
+
+  // Assign columns cleanly: inheritance trees occupy their own horizontal span first
+  let cursorX = START_X;
+  const placed = new Set<string>();
+
+  for (const inh of mcd.inheritances) {
+    if (placed.has(inh.parentEntityId)) continue;
+    const validChildren = inh.childEntityIds.filter((id) =>
+      mcd.entities.some((e) => e.id === id),
+    );
+    const span = Math.max(1, validChildren.length);
+    const parentX = cursorX + ((span - 1) * COL_GAP) / 2;
+    entityPositions.set(inh.parentEntityId, { x: parentX, y: START_Y });
+    placed.add(inh.parentEntityId);
+
+    validChildren.forEach((childId, idx) => {
+      entityPositions.set(childId, {
+        x: cursorX + idx * COL_GAP,
+        y: START_Y + ROW_GAP,
+      });
+      placed.add(childId);
+    });
+
+    cursorX += span * COL_GAP + 60;
+  }
+
+  // Remaining root entities placed in a clean grid below or to the right
+  const remaining = rootEntities.filter((e) => !placed.has(e.id));
+  const baseGridY = mcd.inheritances.length > 0 ? START_Y + ROW_GAP * 2 : START_Y;
+  const colsPerRow = Math.max(3, Math.ceil(Math.sqrt(remaining.length || 1)));
+
+  remaining.forEach((entity, index) => {
+    const col = index % colsPerRow;
+    const row = Math.floor(index / colsPerRow);
+    entityPositions.set(entity.id, {
+      x: START_X + col * COL_GAP,
+      y: baseGridY + row * ROW_GAP,
+    });
+    placed.add(entity.id);
+  });
+
+  // Fallback for any entity not yet placed (e.g. cyclic inheritance)
+  mcd.entities.forEach((entity, idx) => {
+    if (!entityPositions.has(entity.id)) {
+      entityPositions.set(entity.id, {
+        x: START_X + (idx % 3) * COL_GAP,
+        y: baseGridY + ROW_GAP * 2,
+      });
+    }
+  });
+
+  // Position inheritances between parent and children
+  const inheritances = mcd.inheritances.map((inh) => {
+    const parentPos = entityPositions.get(inh.parentEntityId);
+    const childPositions = inh.childEntityIds
+      .map((id) => entityPositions.get(id))
+      .filter((p): p is Position => p !== undefined);
+
+    if (!parentPos || childPositions.length === 0) {
+      return inh;
+    }
+
+    const avgChildX =
+      childPositions.reduce((sum, p) => sum + p.x, 0) / childPositions.length;
+    const minChildY = Math.min(...childPositions.map((p) => p.y));
+
+    return {
+      ...inh,
+      position: {
+        x: Math.round((parentPos.x + avgChildX) / 2 + 70),
+        y: Math.round((parentPos.y + minChildY) / 2 + 40),
+      },
+    };
+  });
+
+  // Position associations at the midpoint of their connected entities
+  const usedAssocSpots = new Map<string, number>();
+  const associations = mcd.associations.map((assoc, idx) => {
+    const linkedPositions = assoc.links
+      .map((l) => entityPositions.get(l.entityId))
+      .filter((p): p is Position => p !== undefined);
+
+    if (linkedPositions.length === 0) {
+      return {
+        ...assoc,
+        position: { x: START_X + idx * 180, y: baseGridY + ROW_GAP * 2 },
+      };
+    }
+
+    const uniqueEntityIds = new Set(assoc.links.map((l) => l.entityId));
+    let x: number;
+    let y: number;
+
+    if (uniqueEntityIds.size === 1) {
+      // Reflexive association: offset slightly to the right of the entity
+      x = linkedPositions[0].x + 250;
+      y = linkedPositions[0].y + 20;
+    } else {
+      x =
+        linkedPositions.reduce((sum, p) => sum + p.x, 0) /
+          linkedPositions.length +
+        35;
+      y =
+        linkedPositions.reduce((sum, p) => sum + p.y, 0) /
+          linkedPositions.length +
+        35;
+    }
+
+    // Avoid exact overlap when two associations connect the same pair of entities
+    const bucketKey = `${Math.round(x / 40)}:${Math.round(y / 40)}`;
+    const count = usedAssocSpots.get(bucketKey) ?? 0;
+    usedAssocSpots.set(bucketKey, count + 1);
+    if (count > 0) {
+      y += count * 75;
+    }
+
+    return {
+      ...assoc,
+      position: { x: Math.round(x), y: Math.round(y) },
+    };
+  });
+
+  const entities = mcd.entities.map((entity) => ({
+    ...entity,
+    position: entityPositions.get(entity.id) ?? entity.position,
+  }));
+
+  return {
+    ...mcd,
+    entities,
+    associations,
+    inheritances,
+  };
+}

@@ -1,0 +1,1048 @@
+import { useState } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  CheckCircle2,
+  CircleDot,
+  FilePlus2,
+  GitBranch,
+  KeyRound,
+  Plus,
+  PlusSquare,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import {
+  ATTRIBUTE_DATA_TYPES,
+  type AttributeDataType,
+  type Cardinality,
+  type InheritanceConstraint,
+  type InheritanceStrategy,
+  type McdAttribute,
+  type MldModel,
+  type Position,
+  type ValidationDiagnostic,
+  type WorkspaceView,
+} from "@/core";
+import type { ResolvedTheme } from "@/lib/theme";
+import {
+  useProjectStore,
+  type EditorSelection,
+} from "@/store/projectStore";
+
+const CARDINALITY_PRESETS: Array<{ label: string; value: Cardinality }> = [
+  { label: "0,1", value: { min: "0", max: "1" } },
+  { label: "1,1", value: { min: "1", max: "1" } },
+  { label: "0,n", value: { min: "0", max: "n" } },
+  { label: "1,n", value: { min: "1", max: "n" } },
+];
+
+const INHERITANCE_CONSTRAINTS: Array<{
+  id: InheritanceConstraint;
+  label: string;
+}> = [
+  { id: "none", label: "Δ" },
+  { id: "X", label: "X" },
+  { id: "T", label: "T" },
+  { id: "XT", label: "XT" },
+];
+
+interface AttributeEditorRowProps {
+  attr: McdAttribute;
+  index: number;
+  total: number;
+  allowPrimaryKey: boolean;
+  onChange: (patch: Partial<Omit<McdAttribute, "id">>) => void;
+  onDelete: () => void;
+  onMove: (direction: "up" | "down") => void;
+}
+
+function AttributeEditorRow({
+  attr,
+  index,
+  total,
+  allowPrimaryKey,
+  onChange,
+  onDelete,
+  onMove,
+}: AttributeEditorRowProps) {
+  const needsLength =
+    attr.type === "VARCHAR" || attr.type === "CHAR" || attr.type === "DECIMAL";
+  const needsScale = attr.type === "DECIMAL";
+  const canAutoIncrement =
+    attr.isPrimaryKey &&
+    (attr.type === "INT" || attr.type === "BIGINT" || attr.type === "SMALLINT");
+
+  return (
+    <div className="space-y-1.5 rounded-lg border border-border-subtle bg-subtle p-2">
+      <div className="flex items-center gap-1">
+        <input
+          type="text"
+          aria-label={`Nom de l'attribut ${attr.name}`}
+          value={attr.name}
+          onChange={(e) => onChange({ name: e.target.value })}
+          placeholder="nom_attribut"
+          className="min-w-0 flex-1 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+        />
+
+        <button
+          type="button"
+          onClick={() => onMove("up")}
+          disabled={index === 0}
+          aria-label="Monter l'attribut"
+          className="rounded p-1 text-muted hover:bg-hover hover:text-foreground disabled:opacity-30"
+        >
+          <ArrowUp className="h-3 w-3" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onMove("down")}
+          disabled={index === total - 1}
+          aria-label="Descendre l'attribut"
+          className="rounded p-1 text-muted hover:bg-hover hover:text-foreground disabled:opacity-30"
+        >
+          <ArrowDown className="h-3 w-3" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`Supprimer l'attribut ${attr.name}`}
+          className="rounded p-1 text-muted hover:bg-hover hover:text-merise-error"
+        >
+          <Trash2 className="h-3 w-3" />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <select
+          aria-label={`Type de ${attr.name}`}
+          value={attr.type}
+          onChange={(e) => {
+            const nextType = e.target.value as AttributeDataType;
+            onChange({
+              type: nextType,
+              length:
+                nextType === "VARCHAR"
+                  ? (attr.length ?? 255)
+                  : nextType === "CHAR"
+                    ? (attr.length ?? 10)
+                    : nextType === "DECIMAL"
+                      ? (attr.length ?? 10)
+                      : undefined,
+              scale: nextType === "DECIMAL" ? (attr.scale ?? 2) : undefined,
+            });
+          }}
+          className="min-w-0 flex-1 rounded-md border border-border bg-elevated px-1.5 py-1 font-mono text-[11px] text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {ATTRIBUTE_DATA_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+
+        {needsLength && (
+          <input
+            type="number"
+            min={1}
+            aria-label="Longueur"
+            value={attr.length ?? ""}
+            onChange={(e) =>
+              onChange({
+                length: e.target.value ? Number(e.target.value) : undefined,
+              })
+            }
+            placeholder="Len"
+            className="w-14 rounded-md border border-border bg-elevated px-1.5 py-1 font-mono text-[11px] text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        )}
+
+        {needsScale && (
+          <input
+            type="number"
+            min={0}
+            aria-label="Décimales"
+            value={attr.scale ?? ""}
+            onChange={(e) =>
+              onChange({
+                scale: e.target.value !== "" ? Number(e.target.value) : undefined,
+              })
+            }
+            placeholder="Dec"
+            className="w-12 rounded-md border border-border bg-elevated px-1.5 py-1 font-mono text-[11px] text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1">
+        {allowPrimaryKey && (
+          <button
+            type="button"
+            onClick={() => onChange({ isPrimaryKey: !attr.isPrimaryKey })}
+            aria-pressed={attr.isPrimaryKey}
+            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+              attr.isPrimaryKey
+                ? "border border-merise-pk/40 text-merise-pk"
+                : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+            }`}
+            style={
+              attr.isPrimaryKey
+                ? { backgroundColor: "var(--merise-pk-soft)" }
+                : undefined
+            }
+          >
+            <KeyRound className="h-2.5 w-2.5" />
+            PK
+          </button>
+        )}
+
+        <button
+          type="button"
+          disabled={attr.isPrimaryKey}
+          onClick={() => onChange({ isNullable: !attr.isNullable })}
+          aria-pressed={!attr.isNullable}
+          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+            !attr.isNullable
+              ? "border border-border bg-active text-foreground"
+              : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+          } disabled:opacity-60`}
+        >
+          NN
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChange({ isUnique: !attr.isUnique })}
+          aria-pressed={Boolean(attr.isUnique)}
+          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+            attr.isUnique
+              ? "border border-accent-border bg-accent-soft text-accent"
+              : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+          }`}
+        >
+          UQ
+        </button>
+
+        {canAutoIncrement && (
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ isAutoIncrement: !attr.isAutoIncrement })
+            }
+            aria-pressed={Boolean(attr.isAutoIncrement)}
+            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+              attr.isAutoIncrement
+                ? "border border-accent-border bg-accent-soft text-accent"
+                : "border border-border-subtle bg-surface text-muted hover:text-foreground"
+            }`}
+          >
+            AI
+          </button>
+        )}
+
+        <input
+          type="text"
+          aria-label="Valeur par défaut"
+          value={attr.defaultValue ?? ""}
+          onChange={(e) =>
+            onChange({ defaultValue: e.target.value || undefined })
+          }
+          placeholder="Défaut…"
+          className="ml-auto w-24 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+        />
+      </div>
+    </div>
+  );
+}
+
+interface InspectorProps {
+  activeView: WorkspaceView;
+  activeViewLabel: string;
+  resolvedTheme: ResolvedTheme;
+  mld: MldModel;
+  diagnostics: ValidationDiagnostic[];
+  onFocusNode: (selection: EditorSelection, position: Position) => void;
+}
+
+export function Inspector({
+  activeViewLabel,
+  resolvedTheme,
+  mld,
+  diagnostics,
+  onFocusNode,
+}: InspectorProps) {
+  const {
+    project,
+    selection,
+    setSelection,
+    setProjectName,
+    loadExampleProject,
+    loadEmptyProject,
+    updateEntity,
+    deleteEntity,
+    addAttribute,
+    updateAttribute,
+    deleteAttribute,
+    moveAttribute,
+    updateAssociation,
+    deleteAssociation,
+    addAssociationLink,
+    updateAssociationLink,
+    deleteAssociationLink,
+    updateInheritance,
+    toggleInheritanceChild,
+    deleteInheritance,
+  } = useProjectStore();
+
+  const [linkTargetEntityId, setLinkTargetEntityId] = useState("");
+
+  const selectedEntity =
+    selection?.kind === "entity"
+      ? project.mcd.entities.find((e) => e.id === selection.id)
+      : undefined;
+
+  const selectedAssociation =
+    selection?.kind === "association"
+      ? project.mcd.associations.find((a) => a.id === selection.id)
+      : undefined;
+
+  const selectedInheritance =
+    selection?.kind === "inheritance"
+      ? project.mcd.inheritances.find((i) => i.id === selection.id)
+      : undefined;
+
+  const errorCount = diagnostics.filter((d) => d.severity === "error").length;
+  const warningCount = diagnostics.filter(
+    (d) => d.severity === "warning",
+  ).length;
+
+  const handleDiagnosticClick = (diag: ValidationDiagnostic) => {
+    if (!diag.targetId) return;
+    if (diag.targetKind === "entity") {
+      const entity = project.mcd.entities.find((e) => e.id === diag.targetId);
+      if (entity) {
+        onFocusNode({ kind: "entity", id: entity.id }, entity.position);
+      }
+    } else if (diag.targetKind === "association") {
+      const assoc = project.mcd.associations.find(
+        (a) => a.id === diag.targetId,
+      );
+      if (assoc) {
+        onFocusNode({ kind: "association", id: assoc.id }, assoc.position);
+      }
+    } else if (diag.targetKind === "inheritance") {
+      const inh = project.mcd.inheritances.find((i) => i.id === diag.targetId);
+      if (inh) {
+        onFocusNode({ kind: "inheritance", id: inh.id }, inh.position);
+      }
+    }
+  };
+
+  return (
+    <aside
+      aria-label="Inspecteur"
+      className="flex w-80 shrink-0 flex-col border-l border-border-subtle bg-surface"
+    >
+      {/* Contenu scrollable */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {/* === ÉDITION D'ENTITÉ === */}
+        {selectedEntity ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelection(null)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                Projet
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteEntity(selectedEntity.id)}
+                aria-label="Supprimer l'entité"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-merise-error hover:bg-hover"
+              >
+                <Trash2 className="h-3 w-3" />
+                Supprimer
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <PlusSquare className="h-4 w-4 text-merise-entity" />
+              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                Entité
+              </h2>
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  Nom de l&apos;entité
+                </span>
+                <input
+                  type="text"
+                  aria-label="Nom de l'entité"
+                  value={selectedEntity.name}
+                  onChange={(e) =>
+                    updateEntity(selectedEntity.id, { name: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-border bg-elevated px-2.5 py-1.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  Commentaire
+                </span>
+                <input
+                  type="text"
+                  aria-label="Commentaire de l'entité"
+                  value={selectedEntity.comment ?? ""}
+                  onChange={(e) =>
+                    updateEntity(selectedEntity.id, {
+                      comment: e.target.value || undefined,
+                    })
+                  }
+                  placeholder="Description SQL optionnelle…"
+                  className="w-full rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+            </div>
+
+            {/* Attributs */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
+                  Attributs ({selectedEntity.attributes.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => addAttribute("entity", selectedEntity.id)}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground hover:bg-hover"
+                >
+                  <Plus className="h-3 w-3 text-accent" />
+                  Attribut
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {selectedEntity.attributes.map((attr, idx) => (
+                  <AttributeEditorRow
+                    key={attr.id}
+                    attr={attr}
+                    index={idx}
+                    total={selectedEntity.attributes.length}
+                    allowPrimaryKey
+                    onChange={(patch) =>
+                      updateAttribute("entity", selectedEntity.id, attr.id, patch)
+                    }
+                    onDelete={() =>
+                      deleteAttribute("entity", selectedEntity.id, attr.id)
+                    }
+                    onMove={(dir) =>
+                      moveAttribute("entity", selectedEntity.id, attr.id, dir)
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : /* === ÉDITION D'ASSOCIATION === */
+        selectedAssociation ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelection(null)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                Projet
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteAssociation(selectedAssociation.id)}
+                aria-label="Supprimer l'association"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-merise-error hover:bg-hover"
+              >
+                <Trash2 className="h-3 w-3" />
+                Supprimer
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <CircleDot className="h-4 w-4 text-merise-association" />
+              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                Association
+              </h2>
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  Nom de l&apos;association
+                </span>
+                <input
+                  type="text"
+                  aria-label="Nom de l'association"
+                  value={selectedAssociation.name}
+                  onChange={(e) =>
+                    updateAssociation(selectedAssociation.id, {
+                      name: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-border bg-elevated px-2.5 py-1.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  Commentaire
+                </span>
+                <input
+                  type="text"
+                  value={selectedAssociation.comment ?? ""}
+                  onChange={(e) =>
+                    updateAssociation(selectedAssociation.id, {
+                      comment: e.target.value || undefined,
+                    })
+                  }
+                  placeholder="Description optionnelle…"
+                  className="w-full rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+            </div>
+
+            {/* Pattes & Cardinalités */}
+            <div className="space-y-2">
+              <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
+                Pattes &amp; Cardinalités ({selectedAssociation.links.length})
+              </h3>
+
+              <div className="space-y-2">
+                {selectedAssociation.links.map((link) => (
+                  <div
+                    key={link.id}
+                    className="space-y-2 rounded-lg border border-border-subtle bg-subtle p-2.5"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label="Entité reliée"
+                        value={link.entityId}
+                        onChange={(e) =>
+                          updateAssociationLink(
+                            selectedAssociation.id,
+                            link.id,
+                            { entityId: e.target.value },
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-md border border-border bg-elevated px-2 py-1 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        {project.mcd.entities.map((ent) => (
+                          <option key={ent.id} value={ent.id}>
+                            {ent.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          deleteAssociationLink(selectedAssociation.id, link.id)
+                        }
+                        aria-label="Supprimer cette patte"
+                        className="rounded p-1 text-muted hover:bg-hover hover:text-merise-error"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+
+                    {/* Préréglages cardinalités + champs personnalisés */}
+                    <div className="flex items-center gap-1">
+                      {CARDINALITY_PRESETS.map((preset) => {
+                        const isMatch =
+                          link.cardinality.min === preset.value.min &&
+                          link.cardinality.max === preset.value.max;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              updateAssociationLink(
+                                selectedAssociation.id,
+                                link.id,
+                                { cardinality: { ...preset.value } },
+                              )
+                            }
+                            className={`flex-1 rounded px-1.5 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                              isMatch
+                                ? "border border-accent-border bg-accent-soft text-accent"
+                                : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <input
+                        type="text"
+                        aria-label="Cardinalité minimale"
+                        value={link.cardinality.min}
+                        onChange={(e) =>
+                          updateAssociationLink(
+                            selectedAssociation.id,
+                            link.id,
+                            {
+                              cardinality: {
+                                ...link.cardinality,
+                                min: e.target.value,
+                              },
+                            },
+                          )
+                        }
+                        className="w-10 rounded border border-border bg-elevated px-1.5 py-0.5 text-center font-mono text-[11px] text-foreground"
+                      />
+                      <span className="text-muted">,</span>
+                      <input
+                        type="text"
+                        aria-label="Cardinalité maximale"
+                        value={link.cardinality.max}
+                        onChange={(e) =>
+                          updateAssociationLink(
+                            selectedAssociation.id,
+                            link.id,
+                            {
+                              cardinality: {
+                                ...link.cardinality,
+                                max: e.target.value,
+                              },
+                            },
+                          )
+                        }
+                        className="w-10 rounded border border-border bg-elevated px-1.5 py-0.5 text-center font-mono text-[11px] text-foreground"
+                      />
+                      <input
+                        type="text"
+                        aria-label="Rôle"
+                        value={link.role ?? ""}
+                        onChange={(e) =>
+                          updateAssociationLink(
+                            selectedAssociation.id,
+                            link.id,
+                            { role: e.target.value || undefined },
+                          )
+                        }
+                        placeholder="Rôle (optionnel)"
+                        className="min-w-0 flex-1 rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[11px] text-foreground placeholder:text-muted"
+                      />
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-secondary">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(link.isRelativeIdentifier)}
+                        onChange={(e) =>
+                          updateAssociationLink(
+                            selectedAssociation.id,
+                            link.id,
+                            {
+                              isRelativeIdentifier: e.target.checked,
+                              ...(e.target.checked
+                                ? { cardinality: { min: "1", max: "1" } }
+                                : {}),
+                            },
+                          )
+                        }
+                        className="accent-accent"
+                      />
+                      <span>Identifiant relatif (entité faible)</span>
+                    </label>
+                  </div>
+                ))}
+              </div>
+
+              {/* Ajouter une patte */}
+              {project.mcd.entities.length > 0 && (
+                <div className="flex items-center gap-1.5 pt-1">
+                  <select
+                    aria-label="Entité à relier"
+                    value={linkTargetEntityId || project.mcd.entities[0].id}
+                    onChange={(e) => setLinkTargetEntityId(e.target.value)}
+                    className="min-w-0 flex-1 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-foreground"
+                  >
+                    {project.mcd.entities.map((ent) => (
+                      <option key={ent.id} value={ent.id}>
+                        {ent.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId =
+                        linkTargetEntityId || project.mcd.entities[0]?.id;
+                      if (targetId) {
+                        addAssociationLink(selectedAssociation.id, targetId);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-xs font-medium text-foreground hover:bg-hover"
+                  >
+                    <Plus className="h-3 w-3 text-accent" />
+                    Relier
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Propriétés portées par l'association */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
+                  Attributs portés ({selectedAssociation.attributes.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    addAttribute("association", selectedAssociation.id)
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground hover:bg-hover"
+                >
+                  <Plus className="h-3 w-3 text-accent" />
+                  Attribut
+                </button>
+              </div>
+
+              {selectedAssociation.attributes.length === 0 ? (
+                <p className="text-[11px] text-muted">
+                  Utile pour les associations N-N ou n-aires (ex. quantité, date).
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {selectedAssociation.attributes.map((attr, idx) => (
+                    <AttributeEditorRow
+                      key={attr.id}
+                      attr={attr}
+                      index={idx}
+                      total={selectedAssociation.attributes.length}
+                      allowPrimaryKey={false}
+                      onChange={(patch) =>
+                        updateAttribute(
+                          "association",
+                          selectedAssociation.id,
+                          attr.id,
+                          patch,
+                        )
+                      }
+                      onDelete={() =>
+                        deleteAttribute(
+                          "association",
+                          selectedAssociation.id,
+                          attr.id,
+                        )
+                      }
+                      onMove={(dir) =>
+                        moveAttribute(
+                          "association",
+                          selectedAssociation.id,
+                          attr.id,
+                          dir,
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : /* === ÉDITION D'HÉRITAGE === */
+        selectedInheritance ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelection(null)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                Projet
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteInheritance(selectedInheritance.id)}
+                aria-label="Supprimer l'héritage"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-merise-error hover:bg-hover"
+              >
+                <Trash2 className="h-3 w-3" />
+                Supprimer
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <GitBranch className="h-4 w-4 text-merise-inheritance" />
+              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                Héritage / Spécialisation
+              </h2>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-secondary">
+                Entité parente (mère)
+              </span>
+              <select
+                aria-label="Entité parente"
+                value={selectedInheritance.parentEntityId}
+                onChange={(e) =>
+                  updateInheritance(selectedInheritance.id, {
+                    parentEntityId: e.target.value,
+                    childEntityIds: selectedInheritance.childEntityIds.filter(
+                      (c) => c !== e.target.value,
+                    ),
+                  })
+                }
+                className="w-full rounded-lg border border-border bg-elevated px-2.5 py-1.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <option value="">— Choisir une entité —</option>
+                {project.mcd.entities.map((ent) => (
+                  <option key={ent.id} value={ent.id}>
+                    {ent.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-medium text-secondary">
+                Contrainte Merise
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {INHERITANCE_CONSTRAINTS.map((c) => {
+                  const active = selectedInheritance.constraint === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        updateInheritance(selectedInheritance.id, {
+                          constraint: c.id,
+                        })
+                      }
+                      aria-pressed={active}
+                      className={`rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border border-merise-inheritance/50 text-merise-inheritance"
+                          : "border border-border-subtle bg-subtle text-secondary hover:text-foreground"
+                      }`}
+                      style={
+                        active
+                          ? { backgroundColor: "var(--merise-inheritance-soft)" }
+                          : undefined
+                      }
+                    >
+                      {c.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-secondary">
+                Stratégie MLD (surcharge)
+              </span>
+              <select
+                aria-label="Stratégie MLD de l'héritage"
+                value={selectedInheritance.strategy ?? ""}
+                onChange={(e) =>
+                  updateInheritance(selectedInheritance.id, {
+                    strategy: (e.target.value || undefined) as
+                      | InheritanceStrategy
+                      | undefined,
+                  })
+                }
+                className="w-full rounded-lg border border-border bg-elevated px-2.5 py-1.5 text-xs text-foreground"
+              >
+                <option value="">Défaut du projet</option>
+                <option value="joined">Table par classe (Joined)</option>
+                <option value="single_table">Table unique (Single Table)</option>
+                <option value="table_per_class">
+                  Table par classe concrète
+                </option>
+              </select>
+            </label>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium text-secondary">
+                Entités filles ({selectedInheritance.childEntityIds.length})
+              </span>
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border-subtle bg-subtle p-2">
+                {project.mcd.entities
+                  .filter((e) => e.id !== selectedInheritance.parentEntityId)
+                  .map((ent) => {
+                    const checked = selectedInheritance.childEntityIds.includes(
+                      ent.id,
+                    );
+                    return (
+                      <label
+                        key={ent.id}
+                        className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-foreground hover:bg-hover"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            toggleInheritanceChild(
+                              selectedInheritance.id,
+                              ent.id,
+                            )
+                          }
+                          className="accent-accent"
+                        />
+                        <span className="truncate">{ent.name}</span>
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* === VUE PROJET & VALIDATION MERISE === */
+          <div className="flex h-full flex-col">
+            <h2 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
+              Inspecteur
+            </h2>
+
+            <div className="mt-3 rounded-lg border border-border-subtle bg-subtle p-3">
+              <label className="block space-y-1">
+                <span className="text-[10px] font-medium text-muted uppercase">
+                  Nom du projet
+                </span>
+                <input
+                  type="text"
+                  aria-label="Nom du projet"
+                  value={project.name}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  className="w-full rounded-md border border-border bg-elevated px-2 py-1 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+
+              <dl className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
+                <div className="flex justify-between rounded bg-surface px-2 py-1">
+                  <dt className="text-muted">Entités</dt>
+                  <dd className="font-medium text-foreground">
+                    {project.mcd.entities.length}
+                  </dd>
+                </div>
+                <div className="flex justify-between rounded bg-surface px-2 py-1">
+                  <dt className="text-muted">Assocs</dt>
+                  <dd className="font-medium text-foreground">
+                    {project.mcd.associations.length}
+                  </dd>
+                </div>
+                <div className="flex justify-between rounded bg-surface px-2 py-1">
+                  <dt className="text-muted">Héritages</dt>
+                  <dd className="font-medium text-foreground">
+                    {project.mcd.inheritances.length}
+                  </dd>
+                </div>
+                <div className="flex justify-between rounded bg-surface px-2 py-1">
+                  <dt className="text-muted">Tables MLD</dt>
+                  <dd className="font-medium text-accent">
+                    {mld.tables.length}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-2.5 flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={loadExampleProject}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-hover"
+                >
+                  <Sparkles className="h-3 w-3 text-accent" />
+                  Exemple
+                </button>
+                <button
+                  type="button"
+                  onClick={loadEmptyProject}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  <FilePlus2 className="h-3 w-3" />
+                  Vide
+                </button>
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11px] leading-relaxed text-muted">
+              Cliquez sur une entité, une association ou un héritage pour
+              l&apos;éditer, ou tirez un lien entre deux poignées pour créer une
+              association.
+            </p>
+
+            {/* Validation Merise en direct */}
+            <div className="mt-4 flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
+                  Validation Merise
+                </h3>
+                {errorCount === 0 && warningCount === 0 ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-merise-fk">
+                    <CheckCircle2 className="h-3 w-3" />
+                    OK
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-muted">
+                    {errorCount} err · {warningCount} avert
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2 space-y-1.5">
+                {diagnostics.length === 0 ? (
+                  <p className="text-xs leading-relaxed text-secondary">
+                    Aucun problème détecté sur le modèle conceptuel.
+                  </p>
+                ) : (
+                  diagnostics.map((diag) => (
+                    <button
+                      key={diag.id}
+                      type="button"
+                      onClick={() => handleDiagnosticClick(diag)}
+                      className="flex w-full items-start gap-2 rounded-lg border border-border-subtle bg-subtle p-2 text-left text-[11px] leading-snug transition-colors hover:border-border hover:bg-hover"
+                    >
+                      {diag.severity === "error" ? (
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-merise-error" />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-merise-warning" />
+                      )}
+                      <span className="text-secondary">{diag.message}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Pied d'inspecteur */}
+      <div className="flex shrink-0 items-center justify-between border-t border-border-subtle px-4 py-2.5 text-[11px] text-muted">
+        <span>
+          Vue :{" "}
+          <strong className="font-medium text-foreground">
+            {activeViewLabel}
+          </strong>
+        </span>
+        <span>{resolvedTheme === "dark" ? "Sombre" : "Clair"}</span>
+      </div>
+    </aside>
+  );
+}
