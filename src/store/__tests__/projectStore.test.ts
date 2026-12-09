@@ -1,14 +1,38 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createEmptyProject } from "@/core";
-import { useProjectStore } from "@/store/projectStore";
+import {
+  AUTOSAVE_STORAGE_KEY,
+  persistWorkspaceNow,
+  useProjectStore,
+} from "@/store/projectStore";
 
-describe("projectStore (CRUD MCD, connexions, undo/redo, auto-layout)", () => {
+describe("projectStore (CRUD MCD, connexions, undo/redo, multi-onglets, autosave)", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    const initialProject = createEmptyProject("Test");
     useProjectStore.setState({
-      project: createEmptyProject("Test"),
+      tabs: [
+        {
+          tabId: "tab_test_1",
+          project: initialProject,
+          filePath: null,
+          isDirty: false,
+          past: [],
+          future: [],
+          selection: null,
+          selectedMldTableId: null,
+        },
+      ],
+      activeTabId: "tab_test_1",
+      showWelcome: false,
+      lastAutosavedAt: null,
+      project: initialProject,
+      filePath: null,
+      isDirty: false,
       sqlDialect: "postgresql",
       quoteAllIdentifiers: false,
       selection: null,
+      selectedMldTableId: null,
       past: [],
       future: [],
     });
@@ -108,5 +132,38 @@ describe("projectStore (CRUD MCD, connexions, undo/redo, auto-layout)", () => {
     expect(afterReset.position).toBeUndefined();
     expect(afterReset.tableName).toBe("custom_orders");
     expect(afterReset.indexes).toEqual([]);
+  });
+
+  it("gère les onglets multi-fichiers, l'état dirty, la fermeture du dernier onglet et l'autosave", () => {
+    const firstTabId = useProjectStore.getState().activeTabId;
+    useProjectStore.getState().addEntity({ x: 50, y: 50 });
+    expect(useProjectStore.getState().isDirty).toBe(true);
+
+    const secondTabId = useProjectStore.getState().createNewTab("Second");
+    expect(useProjectStore.getState().tabs).toHaveLength(2);
+    expect(useProjectStore.getState().project.name).toBe("Second");
+    expect(useProjectStore.getState().project.mcd.entities).toHaveLength(0);
+
+    // Retour sur le premier onglet -> son entité et son état dirty sont préservés
+    useProjectStore.getState().switchTab(firstTabId);
+    expect(useProjectStore.getState().project.mcd.entities).toHaveLength(1);
+    expect(useProjectStore.getState().isDirty).toBe(true);
+
+    // Sauvegarde -> dirty repasse à false et filePath est enregistré
+    useProjectStore.getState().markActiveTabSaved("/tmp/test.modelya");
+    expect(useProjectStore.getState().isDirty).toBe(false);
+    expect(useProjectStore.getState().filePath).toBe("/tmp/test.modelya");
+
+    // Autosave persiste bien dans localStorage
+    const snap = useProjectStore.getState();
+    persistWorkspaceNow(snap.tabs, snap.activeTabId);
+    expect(window.localStorage.getItem(AUTOSAVE_STORAGE_KEY)).toContain(
+      "Second",
+    );
+
+    // Fermer les deux onglets ouvre l'écran d'accueil
+    useProjectStore.getState().closeTab(secondTabId);
+    useProjectStore.getState().closeTab(firstTabId);
+    expect(useProjectStore.getState().showWelcome).toBe(true);
   });
 });

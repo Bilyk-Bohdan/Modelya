@@ -4,6 +4,8 @@ import {
   computeMldAutoLayout,
   createEcommerceExampleProject,
   createEmptyProject,
+  deserializeProject,
+  serializeProject,
   transformMcdToMld,
   type Cardinality,
   type McdAssociation,
@@ -27,6 +29,18 @@ export interface EditorSelection {
   id: string;
 }
 
+export interface DocumentTab {
+  tabId: string;
+  project: ModelyaProject;
+  filePath: string | null;
+  isDirty: boolean;
+  past: McdModel[];
+  future: McdModel[];
+  selection: EditorSelection | null;
+  selectedMldTableId: string | null;
+}
+
+export const AUTOSAVE_STORAGE_KEY = "modelya-autosave-v1";
 const MAX_HISTORY = 50;
 
 function makeId(prefix: string): string {
@@ -37,14 +51,125 @@ function cloneMcd(mcd: McdModel): McdModel {
   return structuredClone(mcd);
 }
 
+function createTab(
+  project: ModelyaProject,
+  filePath: string | null = null,
+  isDirty = false,
+): DocumentTab {
+  return {
+    tabId: makeId("tab"),
+    project,
+    filePath,
+    isDirty,
+    past: [],
+    future: [],
+    selection: null,
+    selectedMldTableId: null,
+  };
+}
+
+interface PersistedWorkspace {
+  version: 1;
+  activeTabId: string;
+  tabs: Array<{
+    tabId: string;
+    filePath: string | null;
+    isDirty: boolean;
+    rawProject: string;
+  }>;
+}
+
+function loadAutosavedWorkspace(): {
+  tabs: DocumentTab[];
+  activeTabId: string;
+} | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(AUTOSAVE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
+    if (parsed.version !== 1 || !Array.isArray(parsed.tabs) || parsed.tabs.length === 0) {
+      return null;
+    }
+
+    const tabs: DocumentTab[] = [];
+    for (const entry of parsed.tabs) {
+      if (typeof entry.rawProject !== "string") continue;
+      const result = deserializeProject(entry.rawProject);
+      if (!result.ok) continue;
+      tabs.push({
+        tabId: typeof entry.tabId === "string" ? entry.tabId : makeId("tab"),
+        project: result.project,
+        filePath: typeof entry.filePath === "string" ? entry.filePath : null,
+        isDirty: Boolean(entry.isDirty),
+        past: [],
+        future: [],
+        selection: null,
+        selectedMldTableId: null,
+      });
+    }
+
+    if (tabs.length === 0) return null;
+    const activeTabId = tabs.some((t) => t.tabId === parsed.activeTabId)
+      ? parsed.activeTabId!
+      : tabs[0].tabId;
+
+    return { tabs, activeTabId };
+  } catch {
+    return null;
+  }
+}
+
+export function persistWorkspaceNow(
+  tabs: DocumentTab[],
+  activeTabId: string,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const payload: PersistedWorkspace = {
+      version: 1,
+      activeTabId,
+      tabs: tabs.map((t) => ({
+        tabId: t.tabId,
+        filePath: t.filePath,
+        isDirty: t.isDirty,
+        rawProject: serializeProject(t.project),
+      })),
+    };
+    window.localStorage.setItem(AUTOSAVE_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore quota / private mode storage errors
+  }
+}
+
 interface ProjectState {
+  // Multi-tab workspace
+  tabs: DocumentTab[];
+  activeTabId: string;
+  showWelcome: boolean;
+  lastAutosavedAt: string | null;
+
+  // Active tab mirrored fields (always synced with active tab)
   project: ModelyaProject;
+  filePath: string | null;
+  isDirty: boolean;
   sqlDialect: SqlDialect;
   quoteAllIdentifiers: boolean;
   selection: EditorSelection | null;
   selectedMldTableId: string | null;
   past: McdModel[];
   future: McdModel[];
+
+  // Multi-tab & Welcome actions
+  setShowWelcome: (show: boolean) => void;
+  openTabWithProject: (
+    project: ModelyaProject,
+    filePath?: string | null,
+  ) => string;
+  createNewTab: (name?: string) => string;
+  switchTab: (tabId: string) => void;
+  closeTab: (tabId: string) => void;
+  markActiveTabSaved: (filePath?: string | null) => void;
 
   // View / SQL options
   setSqlDialect: (dialect: SqlDialect) => void;
@@ -64,7 +189,7 @@ interface ProjectState {
   autoLayoutMld: () => void;
   resetMldPositions: () => void;
 
-  // Project lifecycle
+  // Project lifecycle (replaces active tab content)
   loadExampleProject: () => void;
   loadEmptyProject: () => void;
   setProject: (project: ModelyaProject) => void;
@@ -146,6 +271,62 @@ interface ProjectState {
   autoLayoutMcd: () => void;
 }
 
+function syncActiveTabSlice(
+  state: ProjectState,
+  overrides: Partial<
+    Pick<
+      DocumentTab,
+      | "project"
+      | "filePath"
+      | "isDirty"
+      | "past"
+      | "future"
+      | "selection"
+      | "selectedMldTableId"
+    >
+  >,
+): Partial<ProjectState> {
+  const nextProject = overrides.project ?? state.project;
+  const nextFilePath =
+    "filePath" in overrides ? (overrides.filePath ?? null) : state.filePath;
+  const nextIsDirty =
+    "isDirty" in overrides ? Boolean(overrides.isDirty) : state.isDirty;
+  const nextPast = overrides.past ?? state.past;
+  const nextFuture = overrides.future ?? state.future;
+  const nextSelection =
+    "selection" in overrides ? (overrides.selection ?? null) : state.selection;
+  const nextMldSel =
+    "selectedMldTableId" in overrides
+      ? (overrides.selectedMldTableId ?? null)
+      : state.selectedMldTableId;
+
+  const tabs = state.tabs.map((tab) =>
+    tab.tabId === state.activeTabId
+      ? {
+          ...tab,
+          project: nextProject,
+          filePath: nextFilePath,
+          isDirty: nextIsDirty,
+          past: nextPast,
+          future: nextFuture,
+          selection: nextSelection,
+          selectedMldTableId: nextMldSel,
+        }
+      : tab,
+  );
+
+  return {
+    tabs,
+    project: nextProject,
+    filePath: nextFilePath,
+    isDirty: nextIsDirty,
+    past: nextPast,
+    future: nextFuture,
+    selection: nextSelection,
+    selectedMldTableId: nextMldSel,
+  };
+}
+
 function commitMcdMutation(
   state: ProjectState,
   updater: (mcd: McdModel) => McdModel,
@@ -156,18 +337,21 @@ function commitMcdMutation(
     ? state.past
     : [...state.past.slice(-(MAX_HISTORY - 1)), cloneMcd(state.project.mcd)];
 
-  return {
-    project: {
-      ...state.project,
-      updatedAt: new Date().toISOString(),
-      mcd: nextMcd,
-    },
+  const nextProject: ModelyaProject = {
+    ...state.project,
+    updatedAt: new Date().toISOString(),
+    mcd: nextMcd,
+  };
+
+  return syncActiveTabSlice(state, {
+    project: nextProject,
+    isDirty: true,
     past,
     future: options?.skipHistory ? state.future : [],
     ...(options && "nextSelection" in options
       ? { selection: options.nextSelection }
       : {}),
-  };
+  });
 }
 
 function parseCanvasNodeId(
@@ -185,24 +369,151 @@ function parseCanvasNodeId(
   return null;
 }
 
+const restored = loadAutosavedWorkspace();
+const defaultTab = createTab(createEcommerceExampleProject(), null, false);
+const initialTabs = restored?.tabs ?? [defaultTab];
+const initialActiveTab =
+  initialTabs.find((t) => t.tabId === restored?.activeTabId) ?? initialTabs[0];
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
-  project: createEcommerceExampleProject(),
+  tabs: initialTabs,
+  activeTabId: initialActiveTab.tabId,
+  showWelcome: false,
+  lastAutosavedAt: null,
+
+  project: initialActiveTab.project,
+  filePath: initialActiveTab.filePath,
+  isDirty: initialActiveTab.isDirty,
   sqlDialect: "postgresql",
   quoteAllIdentifiers: false,
-  selection: null,
-  selectedMldTableId: null,
-  past: [],
-  future: [],
+  selection: initialActiveTab.selection,
+  selectedMldTableId: initialActiveTab.selectedMldTableId,
+  past: initialActiveTab.past,
+  future: initialActiveTab.future,
+
+  setShowWelcome: (showWelcome) => set({ showWelcome }),
+
+  openTabWithProject: (project, filePath = null) => {
+    // If filePath already open in an existing tab, focus it
+    const existing = filePath
+      ? get().tabs.find((t) => t.filePath === filePath)
+      : undefined;
+    if (existing) {
+      get().switchTab(existing.tabId);
+      set({ showWelcome: false });
+      return existing.tabId;
+    }
+
+    const newTab = createTab(project, filePath, false);
+    set((state) => ({
+      tabs: [...state.tabs, newTab],
+      activeTabId: newTab.tabId,
+      showWelcome: false,
+      project: newTab.project,
+      filePath: newTab.filePath,
+      isDirty: false,
+      past: [],
+      future: [],
+      selection: null,
+      selectedMldTableId: null,
+    }));
+    return newTab.tabId;
+  },
+
+  createNewTab: (name) => {
+    const count = get().tabs.length + 1;
+    const project = createEmptyProject(name ?? `Schéma ${count}`);
+    return get().openTabWithProject(project, null);
+  },
+
+  switchTab: (tabId) =>
+    set((state) => {
+      if (tabId === state.activeTabId) {
+        return { showWelcome: false };
+      }
+      const target = state.tabs.find((t) => t.tabId === tabId);
+      if (!target) return state;
+
+      // Snapshot current active tab first
+      const synced = syncActiveTabSlice(state, {});
+      const tabs = synced.tabs ?? state.tabs;
+      const freshTarget = tabs.find((t) => t.tabId === tabId) ?? target;
+
+      return {
+        tabs,
+        activeTabId: freshTarget.tabId,
+        showWelcome: false,
+        project: freshTarget.project,
+        filePath: freshTarget.filePath,
+        isDirty: freshTarget.isDirty,
+        past: freshTarget.past,
+        future: freshTarget.future,
+        selection: freshTarget.selection,
+        selectedMldTableId: freshTarget.selectedMldTableId,
+      };
+    }),
+
+  closeTab: (tabId) =>
+    set((state) => {
+      const idx = state.tabs.findIndex((t) => t.tabId === tabId);
+      if (idx === -1) return state;
+
+      const remaining = state.tabs.filter((t) => t.tabId !== tabId);
+
+      if (remaining.length === 0) {
+        // Keep a clean empty fallback tab behind the welcome screen
+        const fallback = createTab(createEmptyProject("Nouveau projet"), null, false);
+        return {
+          tabs: [fallback],
+          activeTabId: fallback.tabId,
+          showWelcome: true,
+          project: fallback.project,
+          filePath: null,
+          isDirty: false,
+          past: [],
+          future: [],
+          selection: null,
+          selectedMldTableId: null,
+        };
+      }
+
+      if (tabId !== state.activeTabId) {
+        return { tabs: remaining };
+      }
+
+      const nextActive = remaining[Math.min(idx, remaining.length - 1)];
+      return {
+        tabs: remaining,
+        activeTabId: nextActive.tabId,
+        project: nextActive.project,
+        filePath: nextActive.filePath,
+        isDirty: nextActive.isDirty,
+        past: nextActive.past,
+        future: nextActive.future,
+        selection: nextActive.selection,
+        selectedMldTableId: nextActive.selectedMldTableId,
+      };
+    }),
+
+  markActiveTabSaved: (filePath) =>
+    set((state) =>
+      syncActiveTabSlice(state, {
+        isDirty: false,
+        filePath: filePath !== undefined ? filePath : state.filePath,
+      }),
+    ),
 
   setSqlDialect: (sqlDialect) => set({ sqlDialect }),
   setQuoteAllIdentifiers: (quoteAllIdentifiers) => set({ quoteAllIdentifiers }),
 
-  setSelectedMldTableId: (selectedMldTableId) => set({ selectedMldTableId }),
+  setSelectedMldTableId: (selectedMldTableId) =>
+    set((state) => syncActiveTabSlice(state, { selectedMldTableId })),
 
   setMldTablePosition: (sourceId, position) =>
     set((state) => {
       const current = state.project.mldOptions.tableOverrides[sourceId] ?? {};
-      return {
+      return syncActiveTabSlice(state, {
+        isDirty: true,
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
@@ -217,7 +528,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             },
           },
         },
-      };
+      });
     }),
 
   updateMldTableOverride: (sourceId, patch) =>
@@ -230,7 +541,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (!nextOverride.tableName?.trim()) {
         delete nextOverride.tableName;
       }
-      return {
+      return syncActiveTabSlice(state, {
+        isDirty: true,
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
@@ -242,14 +554,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             },
           },
         },
-      };
+      });
     }),
 
   addMldCustomIndex: (sourceId, index) =>
     set((state) => {
       const current = state.project.mldOptions.tableOverrides[sourceId] ?? {};
       const existing = current.indexes ?? [];
-      return {
+      return syncActiveTabSlice(state, {
+        isDirty: true,
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
@@ -264,14 +577,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             },
           },
         },
-      };
+      });
     }),
 
   deleteMldCustomIndex: (sourceId, indexName) =>
     set((state) => {
       const current = state.project.mldOptions.tableOverrides[sourceId];
       if (!current?.indexes) return state;
-      return {
+      return syncActiveTabSlice(state, {
+        isDirty: true,
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
@@ -286,7 +600,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             },
           },
         },
-      };
+      });
     }),
 
   autoLayoutMld: () =>
@@ -303,7 +617,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           position,
         };
       }
-      return {
+      return syncActiveTabSlice(state, {
+        isDirty: true,
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
@@ -312,7 +627,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             tableOverrides: nextOverrides,
           },
         },
-      };
+      });
     }),
 
   resetMldPositions: () =>
@@ -327,7 +642,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           nextOverrides[sourceId] = rest;
         }
       }
-      return {
+      return syncActiveTabSlice(state, {
+        isDirty: true,
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
@@ -336,58 +652,76 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             tableOverrides: nextOverrides,
           },
         },
-      };
+      });
     }),
 
   updateMldOptions: (patch) =>
-    set((state) => ({
-      project: {
-        ...state.project,
-        updatedAt: new Date().toISOString(),
-        mldOptions: {
-          ...state.project.mldOptions,
-          ...patch,
+    set((state) =>
+      syncActiveTabSlice(state, {
+        isDirty: true,
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            ...patch,
+          },
         },
-      },
-    })),
+      }),
+    ),
 
   setProjectName: (name) =>
-    set((state) => ({
-      project: {
-        ...state.project,
-        name,
-        updatedAt: new Date().toISOString(),
-      },
-    })),
+    set((state) =>
+      syncActiveTabSlice(state, {
+        isDirty: true,
+        project: {
+          ...state.project,
+          name,
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+    ),
 
   loadExampleProject: () =>
-    set({
-      project: createEcommerceExampleProject(),
-      selection: null,
-      selectedMldTableId: null,
-      past: [],
-      future: [],
-    }),
+    set((state) =>
+      syncActiveTabSlice(state, {
+        project: createEcommerceExampleProject(),
+        filePath: null,
+        isDirty: false,
+        selection: null,
+        selectedMldTableId: null,
+        past: [],
+        future: [],
+      }),
+    ),
 
   loadEmptyProject: () =>
-    set({
-      project: createEmptyProject(),
-      selection: null,
-      selectedMldTableId: null,
-      past: [],
-      future: [],
-    }),
+    set((state) =>
+      syncActiveTabSlice(state, {
+        project: createEmptyProject(),
+        filePath: null,
+        isDirty: false,
+        selection: null,
+        selectedMldTableId: null,
+        past: [],
+        future: [],
+      }),
+    ),
 
   setProject: (project) =>
-    set({
-      project,
-      selection: null,
-      selectedMldTableId: null,
-      past: [],
-      future: [],
-    }),
+    set((state) =>
+      syncActiveTabSlice(state, {
+        project,
+        isDirty: false,
+        selection: null,
+        selectedMldTableId: null,
+        past: [],
+        future: [],
+      }),
+    ),
 
-  setSelection: (selection) => set({ selection }),
+  setSelection: (selection) =>
+    set((state) => syncActiveTabSlice(state, { selection })),
 
   deleteSelection: () => {
     const { selection, deleteEntity, deleteAssociation, deleteInheritance } =
@@ -399,47 +733,51 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   recordHistorySnapshot: () =>
-    set((state) => ({
-      past: [
-        ...state.past.slice(-(MAX_HISTORY - 1)),
-        cloneMcd(state.project.mcd),
-      ],
-      future: [],
-    })),
+    set((state) =>
+      syncActiveTabSlice(state, {
+        past: [
+          ...state.past.slice(-(MAX_HISTORY - 1)),
+          cloneMcd(state.project.mcd),
+        ],
+        future: [],
+      }),
+    ),
 
   undo: () =>
     set((state) => {
       if (state.past.length === 0) return state;
       const previous = state.past[state.past.length - 1];
-      return {
+      return syncActiveTabSlice(state, {
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
           mcd: previous,
         },
+        isDirty: true,
         past: state.past.slice(0, -1),
         future: [cloneMcd(state.project.mcd), ...state.future].slice(
           0,
           MAX_HISTORY,
         ),
         selection: null,
-      };
+      });
     }),
 
   redo: () =>
     set((state) => {
       if (state.future.length === 0) return state;
       const next = state.future[0];
-      return {
+      return syncActiveTabSlice(state, {
         project: {
           ...state.project,
           updatedAt: new Date().toISOString(),
           mcd: next,
         },
+        isDirty: true,
         past: [...state.past, cloneMcd(state.project.mcd)].slice(-MAX_HISTORY),
         future: state.future.slice(1),
         selection: null,
-      };
+      });
     }),
 
   addEntity: (position) => {
@@ -532,7 +870,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             ...mcd,
             entities: mcd.entities.map((e) =>
               e.id === ownerId
-                ? { ...e, attributes: [...e.attributes, makeAttr(e.attributes.length)] }
+                ? {
+                    ...e,
+                    attributes: [...e.attributes, makeAttr(e.attributes.length)],
+                  }
                 : e,
             ),
           };
@@ -541,7 +882,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           ...mcd,
           associations: mcd.associations.map((a) =>
             a.id === ownerId
-              ? { ...a, attributes: [...a.attributes, makeAttr(a.attributes.length)] }
+              ? {
+                  ...a,
+                  attributes: [...a.attributes, makeAttr(a.attributes.length)],
+                }
               : a,
           ),
         };
@@ -565,14 +909,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           return {
             ...mcd,
             entities: mcd.entities.map((e) =>
-              e.id === ownerId ? { ...e, attributes: patchList(e.attributes) } : e,
+              e.id === ownerId
+                ? { ...e, attributes: patchList(e.attributes) }
+                : e,
             ),
           };
         }
         return {
           ...mcd,
           associations: mcd.associations.map((a) =>
-            a.id === ownerId ? { ...a, attributes: patchList(a.attributes) } : a,
+            a.id === ownerId
+              ? { ...a, attributes: patchList(a.attributes) }
+              : a,
           ),
         };
       }),
@@ -586,7 +934,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             ...mcd,
             entities: mcd.entities.map((e) =>
               e.id === ownerId
-                ? { ...e, attributes: e.attributes.filter((a) => a.id !== attrId) }
+                ? {
+                    ...e,
+                    attributes: e.attributes.filter((a) => a.id !== attrId),
+                  }
                 : e,
             ),
           };
@@ -595,7 +946,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           ...mcd,
           associations: mcd.associations.map((a) =>
             a.id === ownerId
-              ? { ...a, attributes: a.attributes.filter((x) => x.id !== attrId) }
+              ? {
+                  ...a,
+                  attributes: a.attributes.filter((x) => x.id !== attrId),
+                }
               : a,
           ),
         };
@@ -620,14 +974,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           return {
             ...mcd,
             entities: mcd.entities.map((e) =>
-              e.id === ownerId ? { ...e, attributes: reorder(e.attributes) } : e,
+              e.id === ownerId
+                ? { ...e, attributes: reorder(e.attributes) }
+                : e,
             ),
           };
         }
         return {
           ...mcd,
           associations: mcd.associations.map((a) =>
-            a.id === ownerId ? { ...a, attributes: reorder(a.attributes) } : a,
+            a.id === ownerId
+              ? { ...a, attributes: reorder(a.attributes) }
+              : a,
           ),
         };
       }),
@@ -716,7 +1074,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           if (a.id !== assocId) return a;
           return {
             ...a,
-            links: a.links.map((l) => (l.id === linkId ? { ...l, ...patch } : l)),
+            links: a.links.map((l) =>
+              l.id === linkId ? { ...l, ...patch } : l,
+            ),
           };
         }),
       })),
@@ -846,19 +1206,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const target = parseCanvasNodeId(targetNodeId);
     if (!source || !target) return;
 
-    // Entity <-> Association: add a link on the association
     if (source.kind === "entity" && target.kind === "association") {
       get().addAssociationLink(target.id, source.id);
-      set({ selection: { kind: "association", id: target.id } });
+      get().setSelection({ kind: "association", id: target.id });
       return;
     }
     if (source.kind === "association" && target.kind === "entity") {
       get().addAssociationLink(source.id, target.id);
-      set({ selection: { kind: "association", id: source.id } });
+      get().setSelection({ kind: "association", id: source.id });
       return;
     }
 
-    // Entity <-> Entity: automatically create a binary association between them!
     if (source.kind === "entity" && target.kind === "entity") {
       set((state) => {
         const entA = state.project.mcd.entities.find((e) => e.id === source.id);
@@ -869,7 +1227,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const count = state.project.mcd.associations.length + 1;
         const pos: Position =
           entA.id === entB.id
-            ? { x: entA.position.x + 250, y: entA.position.y + 20 }
+            ? { x: entA.position.x + 330, y: entA.position.y + 20 }
             : {
                 x: Math.round((entA.position.x + entB.position.x) / 2 + 20),
                 y: Math.round((entA.position.y + entB.position.y) / 2 + 20),
@@ -910,10 +1268,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return;
     }
 
-    // Inheritance <-> Entity
     if (source.kind === "inheritance" && target.kind === "entity") {
       get().toggleInheritanceChild(source.id, target.id);
-      set({ selection: { kind: "inheritance", id: source.id } });
+      get().setSelection({ kind: "inheritance", id: source.id });
     } else if (source.kind === "entity" && target.kind === "inheritance") {
       const inh = get().project.mcd.inheritances.find(
         (i) => i.id === target.id,
@@ -923,7 +1280,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       } else {
         get().toggleInheritanceChild(target.id, source.id);
       }
-      set({ selection: { kind: "inheritance", id: target.id } });
+      get().setSelection({ kind: "inheritance", id: target.id });
     }
   },
 
@@ -932,3 +1289,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       commitMcdMutation(state, (mcd) => computeMcdAutoLayout(mcd)),
     ),
 }));
+
+// Debounced local autosave whenever open tabs or active tab changes
+let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+useProjectStore.subscribe((state, prevState) => {
+  if (
+    state.tabs !== prevState.tabs ||
+    state.activeTabId !== prevState.activeTabId
+  ) {
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer);
+    }
+    autosaveTimer = setTimeout(() => {
+      const latest = useProjectStore.getState();
+      persistWorkspaceNow(latest.tabs, latest.activeTabId);
+      useProjectStore.setState({ lastAutosavedAt: new Date().toISOString() });
+    }, 350);
+  }
+});

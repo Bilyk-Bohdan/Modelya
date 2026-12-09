@@ -65,8 +65,26 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
       inspectorOpen: true,
       mcdAssociationStyle: "clean",
     });
+    const initialProject = createEcommerceExampleProject();
     useProjectStore.setState({
-      project: createEcommerceExampleProject(),
+      tabs: [
+        {
+          tabId: "tab_initial",
+          project: initialProject,
+          filePath: null,
+          isDirty: false,
+          past: [],
+          future: [],
+          selection: null,
+          selectedMldTableId: null,
+        },
+      ],
+      activeTabId: "tab_initial",
+      showWelcome: false,
+      lastAutosavedAt: null,
+      project: initialProject,
+      filePath: null,
+      isDirty: false,
       sqlDialect: "postgresql",
       quoteAllIdentifiers: false,
       selection: null,
@@ -162,6 +180,38 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     const output = screen.getByTestId("sql-output");
     expect(output.textContent).toContain("CREATE TABLE commandes_clients");
     expect(output.textContent).toContain("idx_commandes_clients_");
+  });
+
+  it("ouvre l'écran d'accueil, charge un modèle d'exemple dans un nouvel onglet et ouvre le menu Exporter", () => {
+    render(<App />);
+
+    // Ouvrir l'écran d'accueil et charger le modèle Université / IUT
+    fireEvent.click(screen.getByRole("button", { name: "Écran d'accueil" }));
+    expect(
+      screen.getByRole("region", { name: "Écran d'accueil Modelya" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Université / IUT"));
+    // Un 2e onglet est ouvert et actif avec le modèle Université
+    expect(screen.getByLabelText("Nom du projet")).toHaveValue(
+      "Gestion Universitaire / IUT",
+    );
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+
+    // Ouvrir le menu Exporter et vérifier les 4 formats (SVG, PNG, PDF, SQL)
+    fireEvent.click(screen.getByRole("button", { name: /Exporter/i }));
+    expect(
+      screen.getByRole("menuitem", { name: /Image vectorielle \(\.svg\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /Image haute résolution \(\.png\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /Document PDF/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /Script SQL \(\.sql\)/i }),
+    ).toBeInTheDocument();
   });
 
   it("gère le sélecteur de thème 3 modes (Clair / Sombre / Système) et l'inspecteur", () => {
