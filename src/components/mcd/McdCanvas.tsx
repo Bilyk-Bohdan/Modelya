@@ -146,7 +146,12 @@ function McdCanvasInner({
     autoLayoutMcd,
   } = useProjectStore();
 
-  const { mcdAssociationStyle, setMcdAssociationStyle } = useUiStore();
+  const {
+    mcdAssociationStyle,
+    edgeRoutingStyle,
+    setMcdAssociationStyle,
+    setEdgeRoutingStyle,
+  } = useUiStore();
   const { getNodes, setCenter, screenToFlowPosition, fitView } = useReactFlow();
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -775,7 +780,9 @@ function McdCanvasInner({
         <Panel position="top-left" className="!m-3">
           <McdToolbar
             associationStyle={mcdAssociationStyle}
+            edgeRoutingStyle={edgeRoutingStyle}
             onChangeAssociationStyle={setMcdAssociationStyle}
+            onChangeEdgeRoutingStyle={setEdgeRoutingStyle}
             onAddEntity={() =>
               addEntity(getViewportSpawnPosition(240, 150, "mcdEntity"))
             }

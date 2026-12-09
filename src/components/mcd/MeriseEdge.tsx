@@ -9,6 +9,7 @@ import {
 } from "@xyflow/react";
 import { AlertCircle, AlertTriangle } from "lucide-react";
 import { useProjectStore } from "@/store/projectStore";
+import { useUiStore } from "@/store/uiStore";
 
 export interface MeriseEdgeData extends Record<string, unknown> {
   kind:
@@ -126,24 +127,63 @@ function MeriseEdgeComponent({
   selected,
   data,
 }: EdgeProps<MeriseFlowEdge>) {
+  const edgeRoutingStyle = useUiStore((state) => state.edgeRoutingStyle);
   const parallel = data?.parallelOffset ?? 0;
-  const borderShift = parallel * 16;
 
-  const src = shiftAlongBorder(sourceX, sourceY, sourcePosition, borderShift);
-  const tgt = shiftAlongBorder(targetX, targetY, targetPosition, borderShift);
+  let edgePath: string;
+  let labelX: number;
+  let labelY: number;
+  let srcCardPos: { x: number; y: number };
+  let tgtCardPos: { x: number; y: number };
 
-  const stepOffset = 28 + Math.abs(parallel) * 10;
+  if (edgeRoutingStyle === "straight") {
+    const rawDx = targetX - sourceX;
+    const rawDy = targetY - sourceY;
+    const rawLen = Math.hypot(rawDx, rawDy) || 1;
+    const shift = parallel * 18;
+    const nx = -rawDy / rawLen;
+    const ny = rawDx / rawLen;
 
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
-    sourceX: src.x,
-    sourceY: src.y,
-    sourcePosition,
-    targetX: tgt.x,
-    targetY: tgt.y,
-    targetPosition,
-    borderRadius: 12,
-    offset: stepOffset,
-  });
+    const x1 = sourceX + nx * shift;
+    const y1 = sourceY + ny * shift;
+    const x2 = targetX + nx * shift;
+    const y2 = targetY + ny * shift;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+
+    edgePath = `M ${x1} ${y1} L ${x2} ${y2}`;
+    labelX = (x1 + x2) / 2;
+    labelY = (y1 + y2) / 2;
+
+    const cardDist = Math.min(28, len * 0.24);
+    srcCardPos = { x: x1 + ux * cardDist, y: y1 + uy * cardDist };
+    tgtCardPos = { x: x2 - ux * cardDist, y: y2 - uy * cardDist };
+  } else {
+    const borderShift = parallel * 16;
+    const src = shiftAlongBorder(sourceX, sourceY, sourcePosition, borderShift);
+    const tgt = shiftAlongBorder(targetX, targetY, targetPosition, borderShift);
+    const stepOffset = 28 + Math.abs(parallel) * 10;
+
+    const [path, lx, ly] = getSmoothStepPath({
+      sourceX: src.x,
+      sourceY: src.y,
+      sourcePosition,
+      targetX: tgt.x,
+      targetY: tgt.y,
+      targetPosition,
+      borderRadius: 12,
+      offset: stepOffset,
+    });
+    edgePath = path;
+    labelX = lx;
+    labelY = ly;
+    srcCardPos = anchorAlongHandle(src.x, src.y, sourcePosition, 24);
+    tgtCardPos = anchorAlongHandle(tgt.x, tgt.y, targetPosition, 24);
+  }
 
   const isInheritance =
     data?.kind === "inheritance-parent" || data?.kind === "inheritance-child";
@@ -159,9 +199,6 @@ function MeriseEdgeComponent({
       : hasRelative
         ? "var(--merise-pk)"
         : "var(--text-muted)";
-
-  const srcCardPos = anchorAlongHandle(src.x, src.y, sourcePosition, 24);
-  const tgtCardPos = anchorAlongHandle(tgt.x, tgt.y, targetPosition, 24);
 
   return (
     <>

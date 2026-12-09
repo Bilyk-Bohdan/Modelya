@@ -8,6 +8,7 @@ import {
   type EdgeProps,
 } from "@xyflow/react";
 import type { ReferentialAction } from "@/core";
+import { useUiStore } from "@/store/uiStore";
 
 export interface MldFkEdgeData extends Record<string, unknown> {
   fkColumns: string[];
@@ -44,6 +45,8 @@ function MldFkEdgeComponent({
   selected,
   data,
 }: EdgeProps<MldFkFlowEdge>) {
+  const edgeRoutingStyle = useUiStore((state) => state.edgeRoutingStyle);
+
   let edgePath: string;
   let labelX: number;
   let labelY: number;
@@ -67,6 +70,19 @@ function MldFkEdgeComponent({
     ].join(" ");
     labelX = rightX;
     labelY = (sourceY + topY) / 2;
+  } else if (edgeRoutingStyle === "straight") {
+    const parallel = data?.parallelOffset ?? 0;
+    const rawDx = targetX - sourceX;
+    const rawDy = targetY - sourceY;
+    const rawLen = Math.hypot(rawDx, rawDy) || 1;
+    const shift = parallel * 18;
+    const x1 = sourceX + (-rawDy / rawLen) * shift;
+    const y1 = sourceY + (rawDx / rawLen) * shift;
+    const x2 = targetX + (-rawDy / rawLen) * shift;
+    const y2 = targetY + (rawDx / rawLen) * shift;
+    edgePath = `M ${x1} ${y1} L ${x2} ${y2}`;
+    labelX = (x1 + x2) / 2;
+    labelY = (y1 + y2) / 2;
   } else {
     const parallel = data?.parallelOffset ?? 0;
     const shift = parallel * 16;

@@ -1,13 +1,16 @@
 import { Code2, LayoutGrid, RotateCcw } from "lucide-react";
 import type { FkNamingConvention, InheritanceStrategy } from "@/core";
+import type { EdgeRoutingStyle } from "@/store/uiStore";
 
 interface MldToolbarProps {
   inheritanceStrategy: InheritanceStrategy;
   fkNamingConvention: FkNamingConvention;
+  edgeRoutingStyle: EdgeRoutingStyle;
   tableCount: number;
   hasCustomPositions: boolean;
   onChangeInheritance: (strategy: InheritanceStrategy) => void;
   onChangeFkNaming: (convention: FkNamingConvention) => void;
+  onChangeEdgeRoutingStyle: (routing: EdgeRoutingStyle) => void;
   onAutoLayout: () => void;
   onResetPositions: () => void;
   onOpenSql: () => void;
@@ -16,10 +19,12 @@ interface MldToolbarProps {
 export function MldToolbar({
   inheritanceStrategy,
   fkNamingConvention,
+  edgeRoutingStyle,
   tableCount,
   hasCustomPositions,
   onChangeInheritance,
   onChangeFkNaming,
+  onChangeEdgeRoutingStyle,
   onAutoLayout,
   onResetPositions,
   onOpenSql,
@@ -67,6 +72,39 @@ export function MldToolbar({
           <option value="id_entity">id_entité</option>
         </select>
       </label>
+
+      <span className="h-5 w-px bg-border-subtle" aria-hidden="true" />
+
+      <div
+        role="group"
+        aria-label="Style des traits MLD"
+        className="flex items-center gap-0.5 rounded-lg border border-border-subtle bg-subtle p-0.5"
+      >
+        <button
+          type="button"
+          onClick={() => onChangeEdgeRoutingStyle("orthogonal")}
+          aria-pressed={edgeRoutingStyle === "orthogonal"}
+          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            edgeRoutingStyle === "orthogonal"
+              ? "border border-border-subtle bg-active text-foreground shadow-surface"
+              : "border border-transparent text-muted hover:text-foreground"
+          }`}
+        >
+          Orthogonaux
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeEdgeRoutingStyle("straight")}
+          aria-pressed={edgeRoutingStyle === "straight"}
+          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            edgeRoutingStyle === "straight"
+              ? "border border-border-subtle bg-active text-foreground shadow-surface"
+              : "border border-transparent text-muted hover:text-foreground"
+          }`}
+        >
+          Droits
+        </button>
+      </div>
 
       <span className="h-5 w-px bg-border-subtle" aria-hidden="true" />
 

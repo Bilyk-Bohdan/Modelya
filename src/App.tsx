@@ -89,6 +89,7 @@ export default function App() {
     activeView,
     inspectorOpen,
     mcdAssociationStyle,
+    edgeRoutingStyle,
     setThemePreference,
     setSystemTheme,
     setActiveView,
@@ -197,12 +198,21 @@ export default function App() {
         view: activeView,
         theme: resolvedTheme,
         associationStyle: mcdAssociationStyle,
+        edgeRouting: edgeRoutingStyle,
       });
       if (ok) showToast("Export SVG terminé.");
     } catch {
       showToast("Erreur lors de l'export SVG.", true);
     }
-  }, [project, mld, activeView, resolvedTheme, mcdAssociationStyle, showToast]);
+  }, [
+    project,
+    mld,
+    activeView,
+    resolvedTheme,
+    mcdAssociationStyle,
+    edgeRoutingStyle,
+    showToast,
+  ]);
 
   const handleExportPng = useCallback(async () => {
     try {
@@ -212,12 +222,21 @@ export default function App() {
         view: activeView,
         theme: resolvedTheme,
         associationStyle: mcdAssociationStyle,
+        edgeRouting: edgeRoutingStyle,
       });
       if (ok) showToast("Export PNG (2x) terminé.");
     } catch {
       showToast("Erreur lors de l'export PNG.", true);
     }
-  }, [project, mld, activeView, resolvedTheme, mcdAssociationStyle, showToast]);
+  }, [
+    project,
+    mld,
+    activeView,
+    resolvedTheme,
+    mcdAssociationStyle,
+    edgeRoutingStyle,
+    showToast,
+  ]);
 
   const handleExportPdf = useCallback(() => {
     const ok = exportDiagramAsPdf({
@@ -226,6 +245,7 @@ export default function App() {
       view: activeView,
       theme: resolvedTheme,
       associationStyle: mcdAssociationStyle,
+      edgeRouting: edgeRoutingStyle,
     });
     if (!ok) {
       showToast(
@@ -233,7 +253,15 @@ export default function App() {
         true,
       );
     }
-  }, [project, mld, activeView, resolvedTheme, mcdAssociationStyle, showToast]);
+  }, [
+    project,
+    mld,
+    activeView,
+    resolvedTheme,
+    mcdAssociationStyle,
+    edgeRoutingStyle,
+    showToast,
+  ]);
 
   const handleExportSql = useCallback(async () => {
     try {

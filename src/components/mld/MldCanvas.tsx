@@ -22,6 +22,7 @@ import {
 } from "@/core";
 import type { ResolvedTheme } from "@/lib/theme";
 import { useProjectStore } from "@/store/projectStore";
+import { useUiStore } from "@/store/uiStore";
 import { MldFkEdge, type MldFkFlowEdge } from "./MldFkEdge";
 import { MldTableNode, type MldTableFlowNode } from "./MldTableNode";
 import { MldToolbar } from "./MldToolbar";
@@ -75,6 +76,7 @@ function MldCanvasInner({
     resetMldPositions,
   } = useProjectStore();
 
+  const { edgeRoutingStyle, setEdgeRoutingStyle } = useUiStore();
   const { getNodes, setCenter, fitView } = useReactFlow();
 
   const getTableRects = useCallback((): NodeRect[] => {
@@ -293,6 +295,7 @@ function MldCanvasInner({
           <MldToolbar
             inheritanceStrategy={project.mldOptions.defaultInheritanceStrategy}
             fkNamingConvention={project.mldOptions.fkNamingConvention}
+            edgeRoutingStyle={edgeRoutingStyle}
             tableCount={mld.tables.length}
             hasCustomPositions={hasCustomPositions}
             onChangeInheritance={(defaultInheritanceStrategy) =>
@@ -301,6 +304,7 @@ function MldCanvasInner({
             onChangeFkNaming={(fkNamingConvention) =>
               updateMldOptions({ fkNamingConvention })
             }
+            onChangeEdgeRoutingStyle={setEdgeRoutingStyle}
             onAutoLayout={handleAutoLayout}
             onResetPositions={handleResetPositions}
             onOpenSql={onOpenSql}

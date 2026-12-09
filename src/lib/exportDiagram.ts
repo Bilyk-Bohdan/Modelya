@@ -10,19 +10,27 @@ import {
 } from "@/core";
 import { saveBinaryFile, saveTextFile } from "@/lib/fileService";
 import type { ResolvedTheme } from "@/lib/theme";
-import type { McdAssociationStyle } from "@/store/uiStore";
+import type {
+  EdgeRoutingStyle,
+  McdAssociationStyle,
+} from "@/store/uiStore";
 
-function buildDiagramSvg(params: {
+interface DiagramExportParams {
   project: ModelyaProject;
   mld: MldModel;
   view: WorkspaceView;
   theme: ResolvedTheme;
   associationStyle: McdAssociationStyle;
-}): { svg: string; suffix: "mcd" | "mld" } {
-  const { project, mld, view, theme, associationStyle } = params;
+  edgeRouting: EdgeRoutingStyle;
+}
+
+function buildDiagramSvg(
+  params: DiagramExportParams,
+): { svg: string; suffix: "mcd" | "mld" } {
+  const { project, mld, view, theme, associationStyle, edgeRouting } = params;
   if (view === "mld") {
     return {
-      svg: renderMldToSvg(mld, { theme, title: project.name }),
+      svg: renderMldToSvg(mld, { theme, title: project.name, edgeRouting }),
       suffix: "mld",
     };
   }
@@ -31,18 +39,15 @@ function buildDiagramSvg(params: {
       theme,
       title: project.name,
       associationStyle,
+      edgeRouting,
     }),
     suffix: "mcd",
   };
 }
 
-export async function exportDiagramAsSvg(params: {
-  project: ModelyaProject;
-  mld: MldModel;
-  view: WorkspaceView;
-  theme: ResolvedTheme;
-  associationStyle: McdAssociationStyle;
-}): Promise<boolean> {
+export async function exportDiagramAsSvg(
+  params: DiagramExportParams,
+): Promise<boolean> {
   const { svg, suffix } = buildDiagramSvg(params);
   const baseName = normalizeIdentifier(params.project.name, true);
   return saveTextFile({
@@ -97,13 +102,9 @@ async function svgToPngBytes(svgMarkup: string, scale = 2): Promise<Uint8Array> 
   }
 }
 
-export async function exportDiagramAsPng(params: {
-  project: ModelyaProject;
-  mld: MldModel;
-  view: WorkspaceView;
-  theme: ResolvedTheme;
-  associationStyle: McdAssociationStyle;
-}): Promise<boolean> {
+export async function exportDiagramAsPng(
+  params: DiagramExportParams,
+): Promise<boolean> {
   const { svg, suffix } = buildDiagramSvg(params);
   const bytes = await svgToPngBytes(svg, 2);
   const baseName = normalizeIdentifier(params.project.name, true);
@@ -116,13 +117,7 @@ export async function exportDiagramAsPng(params: {
   });
 }
 
-export function exportDiagramAsPdf(params: {
-  project: ModelyaProject;
-  mld: MldModel;
-  view: WorkspaceView;
-  theme: ResolvedTheme;
-  associationStyle: McdAssociationStyle;
-}): boolean {
+export function exportDiagramAsPdf(params: DiagramExportParams): boolean {
   const { svg, suffix } = buildDiagramSvg(params);
   const printWindow = window.open("", "_blank", "noopener,noreferrer");
   if (!printWindow) {

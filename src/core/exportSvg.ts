@@ -13,6 +13,7 @@ export interface SvgExportOptions {
   theme?: "light" | "dark";
   title?: string;
   associationStyle?: "clean" | "strict";
+  edgeRouting?: "orthogonal" | "straight";
 }
 
 interface Palette {
@@ -137,13 +138,21 @@ function pickConnectionPoints(
   return { ax: acx, ay: a.y, bx: bcx, by: b.y + b.h, dirA: "T", dirB: "B" };
 }
 
-function orthogonalPath(
+function buildEdgePath(
   ax: number,
   ay: number,
   bx: number,
   by: number,
   dirA: "L" | "R" | "T" | "B",
+  routing: "orthogonal" | "straight",
 ): { d: string; midX: number; midY: number } {
+  if (routing === "straight") {
+    return {
+      d: `M ${ax} ${ay} L ${bx} ${by}`,
+      midX: (ax + bx) / 2,
+      midY: (ay + by) / 2,
+    };
+  }
   if (dirA === "L" || dirA === "R") {
     const mx = (ax + bx) / 2;
     return {
@@ -205,6 +214,7 @@ export function renderMcdToSvg(
 ): string {
   const pal = options.theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
   const style = options.associationStyle ?? "clean";
+  const routing = options.edgeRouting ?? "orthogonal";
 
   const entityBoxes = new Map<string, Box>();
   for (const e of mcd.entities) {
@@ -270,12 +280,13 @@ export function renderMcdToSvg(
       if (!b1 || !b2) continue;
 
       const pts = pickConnectionPoints(b1, b2);
-      const { d, midX, midY } = orthogonalPath(
+      const { d, midX, midY } = buildEdgePath(
         pts.ax,
         pts.ay,
         pts.bx,
         pts.by,
         pts.dirA,
+        routing,
       );
       const hasRel = Boolean(l1.isRelativeIdentifier || l2.isRelativeIdentifier);
       edgeSvg.push(
@@ -327,7 +338,7 @@ export function renderMcdToSvg(
           : 0;
       const ay = pts.dirA === "L" || pts.dirA === "R" ? pts.ay + shift : pts.ay;
       const by = pts.dirB === "L" || pts.dirB === "R" ? pts.by + shift : pts.by;
-      const { d } = orthogonalPath(pts.ax, ay, pts.bx, by, pts.dirA);
+      const { d } = buildEdgePath(pts.ax, ay, pts.bx, by, pts.dirA, routing);
       edgeSvg.push(
         `<path d="${d}" fill="none" stroke="${link.isRelativeIdentifier ? pal.pk : pal.muted}" stroke-width="1.5" />`,
       );
@@ -350,12 +361,13 @@ export function renderMcdToSvg(
     const iBox = inhBoxes.get(inh.id);
     const pBox = entityBoxes.get(inh.parentEntityId);
     if (iBox && pBox) {
-      const { d } = orthogonalPath(
+      const { d } = buildEdgePath(
         pBox.x + pBox.w / 2,
         pBox.y + pBox.h,
         iBox.x + iBox.w / 2,
         iBox.y,
         "B",
+        routing,
       );
       edgeSvg.push(
         `<path d="${d}" fill="none" stroke="${pal.inheritance}" stroke-width="1.6" />`,
@@ -365,12 +377,13 @@ export function renderMcdToSvg(
       for (const childId of inh.childEntityIds) {
         const cBox = entityBoxes.get(childId);
         if (!cBox) continue;
-        const { d } = orthogonalPath(
+        const { d } = buildEdgePath(
           iBox.x + iBox.w / 2,
           iBox.y + iBox.h,
           cBox.x + cBox.w / 2,
           cBox.y,
           "B",
+          routing,
         );
         edgeSvg.push(
           `<path d="${d}" fill="none" stroke="${pal.inheritance}" stroke-width="1.5" stroke-dasharray="5 4" />`,
@@ -480,6 +493,7 @@ export function renderMldToSvg(
   options: SvgExportOptions = {},
 ): string {
   const pal = options.theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
+  const routing = options.edgeRouting ?? "orthogonal";
   const tableBoxes = new Map<string, Box>();
   for (const table of mld.tables) {
     tableBoxes.set(table.id, getMldTableBox(table));
@@ -526,12 +540,13 @@ export function renderMldToSvg(
       }
 
       const pts = pickConnectionPoints(srcBox, tgtBox);
-      const { d, midX, midY } = orthogonalPath(
+      const { d, midX, midY } = buildEdgePath(
         pts.ax,
         pts.ay,
         pts.bx,
         pts.by,
         pts.dirA,
+        routing,
       );
       edgeSvg.push(
         `<path d="${d}" fill="none" stroke="${pal.fk}" stroke-width="1.5" marker-end="url(#fk-arrow)" />`,

@@ -12,8 +12,10 @@ import {
 export type { ResolvedTheme, ThemePreference };
 
 export type McdAssociationStyle = "clean" | "strict";
+export type EdgeRoutingStyle = "orthogonal" | "straight";
 
 const MCD_STYLE_STORAGE_KEY = "modelya-mcd-style";
+const EDGE_ROUTING_STORAGE_KEY = "modelya-edge-routing";
 
 function getStoredMcdStyle(): McdAssociationStyle {
   if (typeof window === "undefined") return "clean";
@@ -34,18 +36,39 @@ function persistMcdStyle(style: McdAssociationStyle): void {
   }
 }
 
+function getStoredEdgeRouting(): EdgeRoutingStyle {
+  if (typeof window === "undefined") return "orthogonal";
+  try {
+    const stored = window.localStorage.getItem(EDGE_ROUTING_STORAGE_KEY);
+    return stored === "straight" ? "straight" : "orthogonal";
+  } catch {
+    return "orthogonal";
+  }
+}
+
+function persistEdgeRouting(routing: EdgeRoutingStyle): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(EDGE_ROUTING_STORAGE_KEY, routing);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 interface UiState {
   themePreference: ThemePreference;
   resolvedTheme: ResolvedTheme;
   activeView: WorkspaceView;
   inspectorOpen: boolean;
   mcdAssociationStyle: McdAssociationStyle;
+  edgeRoutingStyle: EdgeRoutingStyle;
   setThemePreference: (preference: ThemePreference) => void;
   setSystemTheme: (systemTheme: ResolvedTheme) => void;
   setActiveView: (view: WorkspaceView) => void;
   toggleInspector: () => void;
   setMcdAssociationStyle: (style: McdAssociationStyle) => void;
   toggleMcdAssociationStyle: () => void;
+  setEdgeRoutingStyle: (routing: EdgeRoutingStyle) => void;
 }
 
 const initialPreference = getStoredThemePreference();
@@ -57,6 +80,7 @@ export const useUiStore = create<UiState>((set) => ({
   activeView: "mcd",
   inspectorOpen: true,
   mcdAssociationStyle: getStoredMcdStyle(),
+  edgeRoutingStyle: getStoredEdgeRouting(),
   setThemePreference: (themePreference) => {
     persistThemePreference(themePreference);
     set({
@@ -82,4 +106,8 @@ export const useUiStore = create<UiState>((set) => ({
       persistMcdStyle(next);
       return { mcdAssociationStyle: next };
     }),
+  setEdgeRoutingStyle: (edgeRoutingStyle) => {
+    persistEdgeRouting(edgeRoutingStyle);
+    set({ edgeRoutingStyle });
+  },
 }));

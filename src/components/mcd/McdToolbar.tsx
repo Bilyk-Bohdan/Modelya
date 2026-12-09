@@ -7,11 +7,13 @@ import {
   Search,
   Undo2,
 } from "lucide-react";
-import type { McdAssociationStyle } from "@/store/uiStore";
+import type { EdgeRoutingStyle, McdAssociationStyle } from "@/store/uiStore";
 
 interface McdToolbarProps {
   associationStyle: McdAssociationStyle;
+  edgeRoutingStyle: EdgeRoutingStyle;
   onChangeAssociationStyle: (style: McdAssociationStyle) => void;
+  onChangeEdgeRoutingStyle: (routing: EdgeRoutingStyle) => void;
   onAddEntity: () => void;
   onAddAssociation: () => void;
   onAddInheritance: () => void;
@@ -25,7 +27,9 @@ interface McdToolbarProps {
 
 export function McdToolbar({
   associationStyle,
+  edgeRoutingStyle,
   onChangeAssociationStyle,
+  onChangeEdgeRoutingStyle,
   onAddEntity,
   onAddAssociation,
   onAddInheritance,
@@ -102,6 +106,40 @@ export function McdToolbar({
           }`}
         >
           Merise strict
+        </button>
+      </div>
+
+      {/* Bascule Traits Orthogonaux / Droits */}
+      <div
+        role="group"
+        aria-label="Style des traits"
+        className="flex items-center gap-0.5 rounded-lg border border-border-subtle bg-subtle p-0.5"
+      >
+        <button
+          type="button"
+          onClick={() => onChangeEdgeRoutingStyle("orthogonal")}
+          aria-pressed={edgeRoutingStyle === "orthogonal"}
+          title="Liaisons orthogonales à angles arrondis"
+          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            edgeRoutingStyle === "orthogonal"
+              ? "border border-border-subtle bg-active text-foreground shadow-surface"
+              : "border border-transparent text-muted hover:text-foreground"
+          }`}
+        >
+          Orthogonaux
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeEdgeRoutingStyle("straight")}
+          aria-pressed={edgeRoutingStyle === "straight"}
+          title="Liaisons en traits parfaitement droits"
+          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            edgeRoutingStyle === "straight"
+              ? "border border-border-subtle bg-active text-foreground shadow-surface"
+              : "border border-transparent text-muted hover:text-foreground"
+          }`}
+        >
+          Droits
         </button>
       </div>
 
