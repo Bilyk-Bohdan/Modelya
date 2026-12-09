@@ -36,13 +36,24 @@ export function QuickSearchModal({
         position: entity.position,
       });
     }
+    const entityById = new Map(mcd.entities.map((e) => [e.id, e]));
     for (const assoc of mcd.associations) {
       const attrs = assoc.attributes.map((a) => a.name).join(", ");
+      const linkedPositions = assoc.links
+        .map((l) => entityById.get(l.entityId)?.position)
+        .filter((p): p is Position => p !== undefined);
+      const centerPos: Position =
+        linkedPositions.length === 2
+          ? {
+              x: (linkedPositions[0].x + linkedPositions[1].x) / 2,
+              y: (linkedPositions[0].y + linkedPositions[1].y) / 2,
+            }
+          : assoc.position;
       list.push({
         selection: { kind: "association", id: assoc.id },
         label: assoc.name || "Association sans nom",
         subtitle: attrs ? `Association · ${attrs}` : "Association",
-        position: assoc.position,
+        position: centerPos,
       });
     }
     for (const inh of mcd.inheritances) {

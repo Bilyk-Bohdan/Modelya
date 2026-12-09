@@ -179,8 +179,8 @@ export function computeMcdAutoLayout(mcd: McdModel): McdModel {
     let y: number;
 
     if (uniqueEntityIds.size === 1) {
-      // Reflexive association: offset slightly to the right of the entity
-      x = linkedPositions[0].x + 250;
+      // Reflexive association: offset cleanly to the right of the entity with room for cardinalities
+      x = linkedPositions[0].x + 330;
       y = linkedPositions[0].y + 20;
     } else {
       x =

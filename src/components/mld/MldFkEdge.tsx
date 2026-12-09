@@ -2,7 +2,8 @@ import { memo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  getSmoothStepPath,
+  Position,
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
@@ -17,6 +18,19 @@ export interface MldFkEdgeData extends Record<string, unknown> {
 }
 
 export type MldFkFlowEdge = Edge<MldFkEdgeData, "mldFkEdge">;
+
+function shiftAlongBorder(
+  x: number,
+  y: number,
+  position: Position,
+  shift: number,
+): { x: number; y: number } {
+  if (shift === 0) return { x, y };
+  if (position === Position.Top || position === Position.Bottom) {
+    return { x: x + shift, y };
+  }
+  return { x, y: y + shift };
+}
 
 function MldFkEdgeComponent({
   id,
@@ -35,33 +49,39 @@ function MldFkEdgeComponent({
   let labelY: number;
 
   if (data?.isReflexive) {
-    // Draw a clean self-loop arc on the right/top of the table
-    const loopW = 70;
-    const loopH = 55;
-    edgePath = `M ${sourceX} ${sourceY} C ${sourceX + loopW} ${sourceY - loopH}, ${targetX + loopW} ${targetY + loopH}, ${targetX} ${targetY}`;
-    labelX = Math.max(sourceX, targetX) + loopW * 0.72;
-    labelY = (sourceY + targetY) / 2;
-  } else if (data?.parallelOffset && data.parallelOffset !== 0) {
-    const midX = (sourceX + targetX) / 2;
-    const midY = (sourceY + targetY) / 2;
-    const dx = targetX - sourceX;
-    const dy = targetY - sourceY;
-    const len = Math.hypot(dx, dy) || 1;
-    const offset = data.parallelOffset * 40;
-    const ctrlX = midX - (dy / len) * offset;
-    const ctrlY = midY + (dx / len) * offset;
-    edgePath = `M ${sourceX} ${sourceY} Q ${ctrlX} ${ctrlY} ${targetX} ${targetY}`;
-    labelX = 0.25 * sourceX + 0.5 * ctrlX + 0.25 * targetX;
-    labelY = 0.25 * sourceY + 0.5 * ctrlY + 0.25 * targetY;
+    // Clean rounded orthogonal loop around the top-right corner of the table
+    const padX = 48;
+    const padY = 36;
+    const r = 10;
+    const rightX = Math.max(sourceX, targetX) + padX;
+    const topY = Math.min(sourceY, targetY) - padY;
+    edgePath = [
+      `M ${sourceX} ${sourceY}`,
+      `L ${rightX - r} ${sourceY}`,
+      `Q ${rightX} ${sourceY} ${rightX} ${sourceY - r}`,
+      `L ${rightX} ${topY + r}`,
+      `Q ${rightX} ${topY} ${rightX - r} ${topY}`,
+      `L ${targetX + r} ${topY}`,
+      `Q ${targetX} ${topY} ${targetX} ${topY + r}`,
+      `L ${targetX} ${targetY}`,
+    ].join(" ");
+    labelX = rightX;
+    labelY = (sourceY + topY) / 2;
   } else {
-    const [path, lx, ly] = getBezierPath({
-      sourceX,
-      sourceY,
+    const parallel = data?.parallelOffset ?? 0;
+    const shift = parallel * 16;
+    const src = shiftAlongBorder(sourceX, sourceY, sourcePosition, shift);
+    const tgt = shiftAlongBorder(targetX, targetY, targetPosition, shift);
+
+    const [path, lx, ly] = getSmoothStepPath({
+      sourceX: src.x,
+      sourceY: src.y,
       sourcePosition,
-      targetX,
-      targetY,
+      targetX: tgt.x,
+      targetY: tgt.y,
       targetPosition,
-      curvature: 0.25,
+      borderRadius: 12,
+      offset: 26 + Math.abs(parallel) * 10,
     });
     edgePath = path;
     labelX = lx;
@@ -76,6 +96,7 @@ function MldFkEdgeComponent({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
+        interactionWidth={18}
         style={{
           stroke: strokeColor,
           strokeWidth: selected ? 2.2 : 1.5,
@@ -94,10 +115,10 @@ function MldFkEdgeComponent({
             className="nodrag nopan"
           >
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] shadow-surface ${
+              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] font-medium ring-2 ring-canvas shadow-surface ${
                 selected
                   ? "border-accent bg-elevated font-semibold text-accent"
-                  : "border-border bg-elevated/95 text-secondary"
+                  : "border-border bg-elevated text-foreground"
               }`}
             >
               <span>{data.fkColumns.join(", ")}</span>

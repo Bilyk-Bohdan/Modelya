@@ -14,7 +14,12 @@ import {
   type Node,
   type OnNodesChange,
 } from "@xyflow/react";
-import type { MldModel, Position } from "@/core";
+import {
+  resolveNonOverlappingPosition,
+  type MldModel,
+  type NodeRect,
+  type Position,
+} from "@/core";
 import type { ResolvedTheme } from "@/lib/theme";
 import { useProjectStore } from "@/store/projectStore";
 import { MldFkEdge, type MldFkFlowEdge } from "./MldFkEdge";
@@ -70,7 +75,17 @@ function MldCanvasInner({
     resetMldPositions,
   } = useProjectStore();
 
-  const { setCenter, fitView } = useReactFlow();
+  const { getNodes, setCenter, fitView } = useReactFlow();
+
+  const getTableRects = useCallback((): NodeRect[] => {
+    return getNodes().map((n) => ({
+      id: n.id,
+      x: n.position.x,
+      y: n.position.y,
+      width: n.measured?.width ?? 260,
+      height: n.measured?.height ?? 170,
+    }));
+  }, [getNodes]);
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -174,16 +189,39 @@ function MldCanvasInner({
 
   const handleNodesChange: OnNodesChange<MldTableFlowNode> = useCallback(
     (changes) => {
-      for (const change of changes.getByType("position")) {
-        if (change.position) {
-          const sourceId = tableSourceMap.get(change.id);
-          if (sourceId) {
-            setMldTablePosition(sourceId, change.position);
-          }
+      const posChanges = changes.getByType("position");
+      if (posChanges.length === 0) return;
+
+      const rects = getTableRects();
+      const rectById = new Map(rects.map((r) => [r.id, r]));
+
+      for (const change of posChanges) {
+        if (!change.position) continue;
+        const sourceId = tableSourceMap.get(change.id);
+        if (!sourceId) continue;
+
+        const selfRect = rectById.get(change.id);
+        const obstacles = rects.filter((r) => r.id !== change.id);
+        const safePos = selfRect
+          ? resolveNonOverlappingPosition(
+              change.position,
+              selfRect.width,
+              selfRect.height,
+              obstacles,
+              { x: selfRect.x, y: selfRect.y },
+              24,
+            )
+          : change.position;
+
+        if (selfRect) {
+          selfRect.x = safePos.x;
+          selfRect.y = safePos.y;
         }
+
+        setMldTablePosition(sourceId, safePos);
       }
     },
-    [tableSourceMap, setMldTablePosition],
+    [getTableRects, tableSourceMap, setMldTablePosition],
   );
 
   const handleNodeClick = useCallback(

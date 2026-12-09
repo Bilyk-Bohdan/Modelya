@@ -2,23 +2,118 @@ import { memo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  getSmoothStepPath,
+  Position,
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
+import { AlertCircle, AlertTriangle } from "lucide-react";
+import { useProjectStore } from "@/store/projectStore";
 
 export interface MeriseEdgeData extends Record<string, unknown> {
-  kind: "association-link" | "inheritance-parent" | "inheritance-child";
+  kind:
+    | "direct-binary"
+    | "association-link"
+    | "inheritance-parent"
+    | "inheritance-child";
+  /** For association-link */
   cardinalityLabel?: string;
   role?: string;
   isRelativeIdentifier?: boolean;
-  /** Offset curvature for parallel/reflexive edges between the same pair of nodes */
-  curvatureOffset?: number;
+  /** For direct-binary (verb centered on the path + both cardinalities) */
+  verbLabel?: string;
+  sourceCardinalityLabel?: string;
+  sourceRole?: string;
+  sourceIsRelative?: boolean;
+  targetCardinalityLabel?: string;
+  targetRole?: string;
+  targetIsRelative?: boolean;
+  errorCount?: number;
+  warningCount?: number;
+  /** Offset for parallel/reflexive edges connecting the same pair of nodes */
+  parallelOffset?: number;
   ownerKind: "association" | "inheritance";
   ownerId: string;
 }
 
 export type MeriseFlowEdge = Edge<MeriseEdgeData, "meriseEdge">;
+
+function anchorAlongHandle(
+  x: number,
+  y: number,
+  position: Position,
+  distance: number,
+): { x: number; y: number } {
+  switch (position) {
+    case Position.Left:
+      return { x: x - distance, y };
+    case Position.Right:
+      return { x: x + distance, y };
+    case Position.Top:
+      return { x, y: y - distance };
+    case Position.Bottom:
+      return { x, y: y + distance };
+  }
+}
+
+function shiftAlongBorder(
+  x: number,
+  y: number,
+  position: Position,
+  shift: number,
+): { x: number; y: number } {
+  if (shift === 0) return { x, y };
+  if (position === Position.Top || position === Position.Bottom) {
+    return { x: x + shift, y };
+  }
+  return { x, y: y + shift };
+}
+
+interface CardinalityPillProps {
+  label: string;
+  role?: string;
+  isRelative?: boolean;
+  selected?: boolean;
+  x: number;
+  y: number;
+}
+
+function CardinalityPill({
+  label,
+  role,
+  isRelative,
+  selected,
+  x,
+  y,
+}: CardinalityPillProps) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        transform: `translate(-50%, -50%) translate(${x}px,${y}px)`,
+        pointerEvents: "none",
+      }}
+      className="nodrag nopan flex flex-col items-center gap-0.5"
+    >
+      <span
+        className={`rounded-md border px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold ring-2 ring-canvas shadow-surface ${
+          isRelative
+            ? "border-merise-pk/60 bg-elevated text-merise-pk underline decoration-merise-pk underline-offset-2"
+            : selected
+              ? "border-accent bg-elevated text-accent"
+              : "border-border bg-elevated text-foreground"
+        }`}
+      >
+        {isRelative ? `(${label})` : label}
+      </span>
+      {role && (
+        <span className="rounded bg-canvas px-1 py-px text-[9.5px] font-medium text-secondary ring-1 ring-canvas">
+          {role}
+        </span>
+      )}
+    </div>
+  );
+}
 
 function MeriseEdgeComponent({
   id,
@@ -31,103 +126,132 @@ function MeriseEdgeComponent({
   selected,
   data,
 }: EdgeProps<MeriseFlowEdge>) {
-  const curvature =
-    data?.curvatureOffset !== undefined ? 0.25 + data.curvatureOffset : 0.25;
+  const parallel = data?.parallelOffset ?? 0;
+  const borderShift = parallel * 16;
 
-  // For reflexive / parallel links, slightly curve via midpoint offset
-  let edgePath: string;
-  let labelX: number;
-  let labelY: number;
+  const src = shiftAlongBorder(sourceX, sourceY, sourcePosition, borderShift);
+  const tgt = shiftAlongBorder(targetX, targetY, targetPosition, borderShift);
 
-  if (data?.curvatureOffset && data.curvatureOffset !== 0) {
-    const midX = (sourceX + targetX) / 2;
-    const midY = (sourceY + targetY) / 2;
-    const dx = targetX - sourceX;
-    const dy = targetY - sourceY;
-    const len = Math.hypot(dx, dy) || 1;
-    const offset = data.curvatureOffset * 46;
-    const ctrlX = midX - (dy / len) * offset;
-    const ctrlY = midY + (dx / len) * offset;
-    edgePath = `M ${sourceX} ${sourceY} Q ${ctrlX} ${ctrlY} ${targetX} ${targetY}`;
-    // Place cardinality closer to entity (t = 0.28 along quadratic curve from source=entity)
-    const t = 0.32;
-    labelX =
-      (1 - t) * (1 - t) * sourceX +
-      2 * (1 - t) * t * ctrlX +
-      t * t * targetX;
-    labelY =
-      (1 - t) * (1 - t) * sourceY +
-      2 * (1 - t) * t * ctrlY +
-      t * t * targetY;
-  } else {
-    const [path] = getBezierPath({
-      sourceX,
-      sourceY,
-      sourcePosition,
-      targetX,
-      targetY,
-      targetPosition,
-      curvature,
-    });
-    edgePath = path;
-    // Place cardinality badge closer to the entity (source = entity, target = association)
-    labelX = sourceX + (targetX - sourceX) * 0.36;
-    labelY = sourceY + (targetY - sourceY) * 0.36;
-  }
+  const stepOffset = 28 + Math.abs(parallel) * 10;
+
+  const [edgePath, labelX, labelY] = getSmoothStepPath({
+    sourceX: src.x,
+    sourceY: src.y,
+    sourcePosition,
+    targetX: tgt.x,
+    targetY: tgt.y,
+    targetPosition,
+    borderRadius: 12,
+    offset: stepOffset,
+  });
 
   const isInheritance =
     data?.kind === "inheritance-parent" || data?.kind === "inheritance-child";
+  const hasRelative =
+    Boolean(data?.isRelativeIdentifier) ||
+    Boolean(data?.sourceIsRelative) ||
+    Boolean(data?.targetIsRelative);
 
   const strokeColor = selected
     ? "var(--accent)"
     : isInheritance
       ? "var(--merise-inheritance)"
-      : data?.isRelativeIdentifier
+      : hasRelative
         ? "var(--merise-pk)"
         : "var(--text-muted)";
+
+  const srcCardPos = anchorAlongHandle(src.x, src.y, sourcePosition, 24);
+  const tgtCardPos = anchorAlongHandle(tgt.x, tgt.y, targetPosition, 24);
 
   return (
     <>
       <BaseEdge
         id={id}
         path={edgePath}
+        interactionWidth={18}
         style={{
           stroke: strokeColor,
-          strokeWidth: selected ? 2.2 : isInheritance ? 1.8 : 1.5,
+          strokeWidth: selected ? 2 : isInheritance ? 1.6 : 1.4,
           strokeDasharray:
             data?.kind === "inheritance-child" ? "5 4" : undefined,
         }}
       />
 
-      {data?.kind === "association-link" && data.cardinalityLabel && (
+      {data?.kind === "direct-binary" && (
         <EdgeLabelRenderer>
+          {/* Cardinalité côté source ancrée sur le segment sortant */}
+          {data.sourceCardinalityLabel && (
+            <CardinalityPill
+              label={data.sourceCardinalityLabel}
+              role={data.sourceRole}
+              isRelative={data.sourceIsRelative}
+              selected={selected}
+              x={srcCardPos.x}
+              y={srcCardPos.y}
+            />
+          )}
+
+          {/* Verbe centré exactement sur le tracé orthogonal */}
           <div
             style={{
               position: "absolute",
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               pointerEvents: "all",
             }}
-            className="nodrag nopan flex flex-col items-center gap-0.5"
+            className="nodrag nopan"
           >
-            <span
-              className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold shadow-surface transition-colors ${
-                data.isRelativeIdentifier
-                  ? "border-merise-pk/50 bg-elevated text-merise-pk underline decoration-merise-pk underline-offset-2"
-                  : selected
-                    ? "border-accent bg-elevated text-accent"
-                    : "border-border bg-elevated text-foreground"
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                useProjectStore
+                  .getState()
+                  .setSelection({ kind: "association", id: data.ownerId });
+              }}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ring-4 ring-canvas transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                selected
+                  ? "border-merise-association bg-elevated text-foreground shadow-surface"
+                  : "border-border bg-elevated text-foreground shadow-surface hover:border-merise-association/70"
               }`}
             >
-              {data.isRelativeIdentifier
-                ? `(${data.cardinalityLabel})`
-                : data.cardinalityLabel}
-            </span>
-            {data.role && (
-              <span className="rounded bg-canvas/90 px-1 text-[9px] font-medium text-secondary">
-                {data.role}
-              </span>
-            )}
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: "var(--merise-association)" }}
+              />
+              <span>{data.verbLabel || "Association"}</span>
+              {(data.errorCount ?? 0) > 0 && (
+                <AlertCircle className="h-3 w-3 text-merise-error" />
+              )}
+              {(data.errorCount ?? 0) === 0 && (data.warningCount ?? 0) > 0 && (
+                <AlertTriangle className="h-3 w-3 text-merise-warning" />
+              )}
+            </button>
           </div>
+
+          {/* Cardinalité côté cible ancrée sur le segment entrant */}
+          {data.targetCardinalityLabel && (
+            <CardinalityPill
+              label={data.targetCardinalityLabel}
+              role={data.targetRole}
+              isRelative={data.targetIsRelative}
+              selected={selected}
+              x={tgtCardPos.x}
+              y={tgtCardPos.y}
+            />
+          )}
+        </EdgeLabelRenderer>
+      )}
+
+      {data?.kind === "association-link" && data.cardinalityLabel && (
+        <EdgeLabelRenderer>
+          <CardinalityPill
+            label={data.cardinalityLabel}
+            role={data.role}
+            isRelative={data.isRelativeIdentifier}
+            selected={selected}
+            x={srcCardPos.x}
+            y={srcCardPos.y}
+          />
         </EdgeLabelRenderer>
       )}
     </>

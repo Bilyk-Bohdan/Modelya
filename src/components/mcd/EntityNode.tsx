@@ -1,6 +1,7 @@
 import { memo } from "react";
-import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import type { Node, NodeProps } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, KeyRound } from "lucide-react";
+import { EdgeHandles } from "@/components/canvas/EdgeHandles";
 import type { McdAttribute, McdEntity } from "@/core";
 
 export interface EntityNodeData extends Record<string, unknown> {
@@ -21,9 +22,6 @@ function formatAttrType(attr: McdAttribute): string {
   }
   return attr.type;
 }
-
-const HANDLE_CLASS =
-  "!h-2.5 !w-2.5 !border-2 !border-elevated !bg-merise-entity opacity-60 transition-opacity group-hover:opacity-100";
 
 function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
   const { entity, errorCount, warningCount, isWeakEntity } = data;
@@ -127,30 +125,7 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
         )}
       </div>
 
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="top"
-        className={HANDLE_CLASS}
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="right"
-        className={HANDLE_CLASS}
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="bottom"
-        className={HANDLE_CLASS}
-      />
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="left"
-        className={HANDLE_CLASS}
-      />
+      <EdgeHandles accentClass="after:bg-merise-entity" />
     </div>
   );
 }

@@ -255,3 +255,16 @@
 .react-flow__attribution {
   display: none;
 }
+
+/* Empilement strict : arêtes en dessous, étiquettes/verbes au-dessus des arêtes, nœuds au-dessus des arêtes */
+.react-flow__edges {
+  z-index: 0 !important;
+}
+
+.react-flow__edgelabel-renderer {
+  z-index: 10 !important;
+}
+
+.react-flow__nodes {
+  z-index: 20 !important;
+}

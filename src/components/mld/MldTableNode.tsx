@@ -1,6 +1,7 @@
 import { memo } from "react";
-import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import type { Node, NodeProps } from "@xyflow/react";
 import { KeyRound, Link2, Table2 } from "lucide-react";
+import { EdgeHandles } from "@/components/canvas/EdgeHandles";
 import type { MldColumn, MldTable } from "@/core";
 
 export interface MldTableNodeData extends Record<string, unknown> {
@@ -19,9 +20,6 @@ function formatColType(col: MldColumn): string {
   }
   return col.type;
 }
-
-const HANDLE_CLASS =
-  "!h-2 !w-2 !border-2 !border-elevated !bg-merise-fk opacity-50 transition-opacity group-hover:opacity-100";
 
 function MldTableNodeComponent({
   data,
@@ -146,30 +144,7 @@ function MldTableNodeComponent({
         </div>
       )}
 
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="top"
-        className={HANDLE_CLASS}
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="right"
-        className={HANDLE_CLASS}
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="bottom"
-        className={HANDLE_CLASS}
-      />
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="left"
-        className={HANDLE_CLASS}
-      />
+      <EdgeHandles interactive={false} />
     </div>
   );
 }

@@ -14,13 +14,22 @@ import {
   type Node,
   type OnNodesChange,
 } from "@xyflow/react";
-import type { Position, ValidationDiagnostic } from "@/core";
+import {
+  findFreeSpawnPosition,
+  isCardinalityMany,
+  resolveNonOverlappingPosition,
+  type McdAssociation,
+  type NodeRect,
+  type Position,
+  type ValidationDiagnostic,
+} from "@/core";
 import type { ResolvedTheme } from "@/lib/theme";
 import {
   useProjectStore,
   type EditorSelection,
   type SelectionTargetKind,
 } from "@/store/projectStore";
+import { useUiStore, type McdAssociationStyle } from "@/store/uiStore";
 import { AssociationNode, type AssociationFlowNode } from "./AssociationNode";
 import { EntityNode, type EntityFlowNode } from "./EntityNode";
 import { InheritanceNode, type InheritanceFlowNode } from "./InheritanceNode";
@@ -39,6 +48,32 @@ const NODE_TYPES = {
 const EDGE_TYPES = {
   meriseEdge: MeriseEdge,
 };
+
+/**
+ * In "clean" (hybrid) mode, functional binary associations without carried attributes
+ * (non-reflexive 1-N or 1-1) render as direct straight edges with a centered verb label.
+ * N-N, n-ary, reflexive, attribute-carrying, or incomplete associations stay compact nodes.
+ */
+function shouldRenderAsDirectEdge(
+  assoc: McdAssociation,
+  style: McdAssociationStyle,
+  entityIds: Set<string>,
+): boolean {
+  if (style !== "clean") return false;
+  if (assoc.attributes.length > 0) return false;
+  if (assoc.links.length !== 2) return false;
+
+  const [a, b] = assoc.links;
+  if (!entityIds.has(a.entityId) || !entityIds.has(b.entityId)) return false;
+  if (a.entityId === b.entityId) return false;
+
+  const aMany = isCardinalityMany(a.cardinality.max);
+  const bMany = isCardinalityMany(b.cardinality.max);
+  // N-N associations keep a visible node so they stand out as join tables
+  if (aMany && bMany) return false;
+
+  return true;
+}
 
 function chooseBestHandles(
   from: Position,
@@ -111,10 +146,35 @@ function McdCanvasInner({
     autoLayoutMcd,
   } = useProjectStore();
 
-  const { setCenter, screenToFlowPosition, fitView } = useReactFlow();
+  const { mcdAssociationStyle, setMcdAssociationStyle } = useUiStore();
+  const { getNodes, setCenter, screenToFlowPosition, fitView } = useReactFlow();
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // Pan viewport when an external focus request arrives (e.g. clicking a diagnostic in Inspector)
+  const getNodeRects = useCallback((): Array<NodeRect & { nodeType: string }> => {
+    return getNodes().map((n) => {
+      const fallbackWidth =
+        n.type === "mcdEntity"
+          ? 240
+          : n.type === "mcdInheritance"
+            ? 56
+            : 150;
+      const fallbackHeight =
+        n.type === "mcdEntity"
+          ? 160
+          : n.type === "mcdInheritance"
+            ? 44
+            : 44;
+      return {
+        id: n.id,
+        nodeType: n.type ?? "mcdEntity",
+        x: n.position.x,
+        y: n.position.y,
+        width: n.measured?.width ?? fallbackWidth,
+        height: n.measured?.height ?? fallbackHeight,
+      };
+    });
+  }, [getNodes]);
+
   useEffect(() => {
     if (!focusRequest) return;
     void setCenter(
@@ -124,7 +184,6 @@ function McdCanvasInner({
     );
   }, [focusRequest, setCenter]);
 
-  // Keyboard shortcuts (Undo, Redo, Quick Search, Delete)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
@@ -193,6 +252,21 @@ function McdCanvasInner({
     return ids;
   }, [project.mcd.associations]);
 
+  const entityIds = useMemo(
+    () => new Set(project.mcd.entities.map((e) => e.id)),
+    [project.mcd.entities],
+  );
+
+  const directAssocIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const assoc of project.mcd.associations) {
+      if (shouldRenderAsDirectEdge(assoc, mcdAssociationStyle, entityIds)) {
+        set.add(assoc.id);
+      }
+    }
+    return set;
+  }, [project.mcd.associations, mcdAssociationStyle, entityIds]);
+
   const nodes = useMemo<McdCanvasNode[]>(() => {
     const list: McdCanvasNode[] = [];
 
@@ -217,6 +291,7 @@ function McdCanvasInner({
     }
 
     for (const assoc of project.mcd.associations) {
+      if (directAssocIds.has(assoc.id)) continue;
       const counts = diagCounts.get(`association:${assoc.id}`) ?? {
         errors: 0,
         warnings: 0,
@@ -254,7 +329,7 @@ function McdCanvasInner({
     }
 
     return list;
-  }, [project.mcd, selection, diagCounts, weakEntityIds]);
+  }, [project.mcd, selection, diagCounts, weakEntityIds, directAssocIds]);
 
   const edges = useMemo<MeriseFlowEdge[]>(() => {
     const list: MeriseFlowEdge[] = [];
@@ -262,8 +337,68 @@ function McdCanvasInner({
       project.mcd.entities.map((e) => [e.id, e.position]),
     );
 
-    // Association links
+    // Count parallel direct-binary edges between the same unordered entity pair
+    const directPairCounts = new Map<string, number>();
+    const directPairSeen = new Map<string, number>();
     for (const assoc of project.mcd.associations) {
+      if (!directAssocIds.has(assoc.id)) continue;
+      const pairKey = [assoc.links[0].entityId, assoc.links[1].entityId]
+        .sort()
+        .join("::");
+      directPairCounts.set(pairKey, (directPairCounts.get(pairKey) ?? 0) + 1);
+    }
+
+    for (const assoc of project.mcd.associations) {
+      const counts = diagCounts.get(`association:${assoc.id}`) ?? {
+        errors: 0,
+        warnings: 0,
+      };
+
+      // Mode Hybride Épuré: direct straight edge between the 2 entities
+      if (directAssocIds.has(assoc.id)) {
+        const [linkA, linkB] = assoc.links;
+        const posA = entityPosMap.get(linkA.entityId);
+        const posB = entityPosMap.get(linkB.entityId);
+        if (!posA || !posB) continue;
+
+        const pairKey = [linkA.entityId, linkB.entityId].sort().join("::");
+        const totalPair = directPairCounts.get(pairKey) ?? 1;
+        const idx = directPairSeen.get(pairKey) ?? 0;
+        directPairSeen.set(pairKey, idx + 1);
+        const parallelOffset =
+          totalPair > 1 ? (idx - (totalPair - 1) / 2) * 1.6 : 0;
+
+        const { sourceHandle, targetHandle } = chooseBestHandles(posA, posB);
+
+        list.push({
+          id: `edge:direct:${assoc.id}`,
+          type: "meriseEdge",
+          source: `entity:${linkA.entityId}`,
+          target: `entity:${linkB.entityId}`,
+          sourceHandle,
+          targetHandle,
+          selected:
+            selection?.kind === "association" && selection.id === assoc.id,
+          data: {
+            kind: "direct-binary",
+            verbLabel: assoc.name,
+            sourceCardinalityLabel: `${linkA.cardinality.min},${linkA.cardinality.max}`,
+            sourceRole: linkA.role,
+            sourceIsRelative: linkA.isRelativeIdentifier,
+            targetCardinalityLabel: `${linkB.cardinality.min},${linkB.cardinality.max}`,
+            targetRole: linkB.role,
+            targetIsRelative: linkB.isRelativeIdentifier,
+            errorCount: counts.errors,
+            warningCount: counts.warnings,
+            parallelOffset,
+            ownerKind: "association",
+            ownerId: assoc.id,
+          },
+        });
+        continue;
+      }
+
+      // Node-based association: straight links from each entity to the association node
       const pairCounts = new Map<string, number>();
       const pairSeen = new Map<string, number>();
       for (const link of assoc.links) {
@@ -281,7 +416,7 @@ function McdCanvasInner({
         const indexInPair = pairSeen.get(link.entityId) ?? 0;
         pairSeen.set(link.entityId, indexInPair + 1);
 
-        const curvatureOffset =
+        const parallelOffset =
           totalSameEntity > 1
             ? (indexInPair - (totalSameEntity - 1) / 2) * 1.4
             : 0;
@@ -305,7 +440,7 @@ function McdCanvasInner({
             cardinalityLabel: `${link.cardinality.min},${link.cardinality.max}`,
             role: link.role,
             isRelativeIdentifier: link.isRelativeIdentifier,
-            curvatureOffset,
+            parallelOffset,
             ownerKind: "association",
             ownerId: assoc.id,
           },
@@ -313,7 +448,7 @@ function McdCanvasInner({
       }
     }
 
-    // Inheritance edges (parent -> inheritance triangle -> children)
+    // Inheritance edges (straight segments)
     for (const inh of project.mcd.inheritances) {
       if (entityPosMap.has(inh.parentEntityId)) {
         list.push({
@@ -354,20 +489,144 @@ function McdCanvasInner({
     }
 
     return list;
-  }, [project.mcd, selection]);
+  }, [project.mcd, selection, directAssocIds, diagCounts]);
+
+  const buildObstaclesForDrag = useCallback(
+    (
+      draggedId: string,
+      draggedType: string,
+      rects: Array<NodeRect & { nodeType: string }>,
+    ): NodeRect[] => {
+      const rectById = new Map(rects.map((r) => [r.id, r]));
+      const obstacles: NodeRect[] = [];
+
+      // 1. All other nodes with adaptive padding:
+      //    - Association <-> Entity needs extra clearance (60px) so it never sits on cardinalities
+      //    - Entity <-> Entity keeps comfortable separation (28px)
+      for (const r of rects) {
+        if (r.id === draggedId) continue;
+        const isAssocVsEntity =
+          (draggedType === "mcdAssociation" && r.nodeType === "mcdEntity") ||
+          (draggedType === "mcdEntity" && r.nodeType === "mcdAssociation");
+        obstacles.push({
+          id: r.id,
+          x: r.x,
+          y: r.y,
+          width: r.width,
+          height: r.height,
+          padding: isAssocVsEntity ? 60 : 28,
+        });
+      }
+
+      // 2. Protected zones for rendered cardinality pills & direct-binary verb pills
+      //    (so neither associations nor entities can be dropped onto another edge's cardinalities)
+      const anchorOffset = (
+        rect: NodeRect,
+        side: string | null | undefined,
+        dist: number,
+      ): Position => {
+        switch (side) {
+          case "left":
+            return { x: rect.x - dist, y: rect.y + rect.height / 2 };
+          case "right":
+            return { x: rect.x + rect.width + dist, y: rect.y + rect.height / 2 };
+          case "top":
+            return { x: rect.x + rect.width / 2, y: rect.y - dist };
+          case "bottom":
+          default:
+            return { x: rect.x + rect.width / 2, y: rect.y + rect.height + dist };
+        }
+      };
+
+      const CARD_W = 44;
+      const CARD_H = 26;
+
+      for (const edge of edges) {
+        const edgeData = edge.data;
+        if (!edgeData) continue;
+        // Skip edges directly attached to the node being dragged (they move dynamically with it)
+        if (edge.source === draggedId || edge.target === draggedId) continue;
+
+        const srcRect = rectById.get(edge.source);
+        const tgtRect = rectById.get(edge.target);
+
+        if (edgeData.kind === "association-link" && srcRect) {
+          const center = anchorOffset(srcRect, edge.sourceHandle, 24);
+          obstacles.push({
+            id: `card:${edge.id}`,
+            x: center.x - CARD_W / 2,
+            y: center.y - CARD_H / 2,
+            width: CARD_W,
+            height: CARD_H,
+            padding: 10,
+          });
+        } else if (edgeData.kind === "direct-binary" && srcRect && tgtRect) {
+          const c1 = anchorOffset(srcRect, edge.sourceHandle, 24);
+          const c2 = anchorOffset(tgtRect, edge.targetHandle, 24);
+          obstacles.push(
+            {
+              id: `card-src:${edge.id}`,
+              x: c1.x - CARD_W / 2,
+              y: c1.y - CARD_H / 2,
+              width: CARD_W,
+              height: CARD_H,
+              padding: 10,
+            },
+            {
+              id: `card-tgt:${edge.id}`,
+              x: c2.x - CARD_W / 2,
+              y: c2.y - CARD_H / 2,
+              width: CARD_W,
+              height: CARD_H,
+              padding: 10,
+            },
+          );
+        }
+      }
+
+      return obstacles;
+    },
+    [edges],
+  );
 
   const handleNodesChange: OnNodesChange<McdCanvasNode> = useCallback(
     (changes) => {
-      for (const change of changes.getByType("position")) {
-        if (change.position) {
-          const parsed = parseNodeId(change.id);
-          if (parsed) {
-            moveNodePosition(parsed.kind, parsed.id, change.position, false);
-          }
+      const posChanges = changes.getByType("position");
+      if (posChanges.length === 0) return;
+
+      const rects = getNodeRects();
+      const rectById = new Map(rects.map((r) => [r.id, r]));
+
+      for (const change of posChanges) {
+        if (!change.position) continue;
+        const parsed = parseNodeId(change.id);
+        if (!parsed) continue;
+
+        const selfRect = rectById.get(change.id);
+        const obstacles = selfRect
+          ? buildObstaclesForDrag(change.id, selfRect.nodeType, rects)
+          : [];
+        const safePos = selfRect
+          ? resolveNonOverlappingPosition(
+              change.position,
+              selfRect.width,
+              selfRect.height,
+              obstacles,
+              { x: selfRect.x, y: selfRect.y },
+              28,
+            )
+          : change.position;
+
+        // Update rect snapshot for subsequent changes in the same batch
+        if (selfRect) {
+          selfRect.x = safePos.x;
+          selfRect.y = safePos.y;
         }
+
+        moveNodePosition(parsed.kind, parsed.id, safePos, false);
       }
     },
-    [moveNodePosition],
+    [getNodeRects, buildObstaclesForDrag, moveNodePosition],
   );
 
   const handleConnect = useCallback(
@@ -399,16 +658,23 @@ function McdCanvasInner({
     [setSelection],
   );
 
-  const getViewportCenter = useCallback((): Position => {
-    const pos = screenToFlowPosition({
-      x: window.innerWidth * 0.42,
-      y: window.innerHeight * 0.45,
-    });
-    return {
-      x: Math.round(pos.x + (Math.random() - 0.5) * 40),
-      y: Math.round(pos.y + (Math.random() - 0.5) * 40),
-    };
-  }, [screenToFlowPosition]);
+  const getViewportSpawnPosition = useCallback(
+    (width: number, height: number, nodeType: string): Position => {
+      const raw = screenToFlowPosition({
+        x: window.innerWidth * 0.42,
+        y: window.innerHeight * 0.45,
+      });
+      const obstacles = buildObstaclesForDrag("__new__", nodeType, getNodeRects());
+      return findFreeSpawnPosition(
+        { x: Math.round(raw.x), y: Math.round(raw.y) },
+        width,
+        height,
+        obstacles,
+        28,
+      );
+    },
+    [screenToFlowPosition, buildObstaclesForDrag, getNodeRects],
+  );
 
   const handleAutoLayout = useCallback(() => {
     autoLayoutMcd();
@@ -471,9 +737,19 @@ function McdCanvasInner({
 
         <Panel position="top-left" className="!m-3">
           <McdToolbar
-            onAddEntity={() => addEntity(getViewportCenter())}
-            onAddAssociation={() => addAssociation(getViewportCenter())}
-            onAddInheritance={() => addInheritance(getViewportCenter())}
+            associationStyle={mcdAssociationStyle}
+            onChangeAssociationStyle={setMcdAssociationStyle}
+            onAddEntity={() =>
+              addEntity(getViewportSpawnPosition(240, 150, "mcdEntity"))
+            }
+            onAddAssociation={() =>
+              addAssociation(
+                getViewportSpawnPosition(150, 44, "mcdAssociation"),
+              )
+            }
+            onAddInheritance={() =>
+              addInheritance(getViewportSpawnPosition(60, 44, "mcdInheritance"))
+            }
             onAutoLayout={handleAutoLayout}
             onOpenSearch={() => setSearchOpen(true)}
             onUndo={undo}
@@ -495,8 +771,7 @@ function McdCanvasInner({
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-secondary">
               Ajoutez votre première entité via la barre d&apos;outils en haut à
-              gauche, ou reliez deux entités en tirant un lien entre leurs
-              poignées.
+              gauche, ou survolez le bord d&apos;une entité pour tirer un lien.
             </p>
             <button
               type="button"
