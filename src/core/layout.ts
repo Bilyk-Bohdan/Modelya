@@ -1,4 +1,65 @@
-import type { McdModel, Position } from "./types";
+import type { McdModel, MldModel, Position } from "./types";
+
+/**
+ * Deterministic layered auto-layout for MLD tables:
+ * - Places referenced parent tables in earlier rows and dependent / associative tables below
+ * - Keeps generous spacing so FK edges and badges stay legible
+ */
+export function computeMldAutoLayout(
+  mld: MldModel,
+): Record<string, Position> {
+  const tableById = new Map(mld.tables.map((t) => [t.id, t]));
+  const depthCache = new Map<string, number>();
+  const visiting = new Set<string>();
+
+  function getDepth(tableId: string): number {
+    if (depthCache.has(tableId)) return depthCache.get(tableId)!;
+    if (visiting.has(tableId)) return 0;
+
+    visiting.add(tableId);
+    const table = tableById.get(tableId);
+    let maxParentDepth = -1;
+    if (table) {
+      for (const fk of table.foreignKeys) {
+        if (fk.targetTableId === tableId) continue;
+        if (!tableById.has(fk.targetTableId)) continue;
+        maxParentDepth = Math.max(maxParentDepth, getDepth(fk.targetTableId));
+      }
+    }
+    visiting.delete(tableId);
+
+    const depth = maxParentDepth + 1;
+    depthCache.set(tableId, depth);
+    return depth;
+  }
+
+  const layers = new Map<number, typeof mld.tables>();
+  for (const table of mld.tables) {
+    const depth = getDepth(table.id);
+    const bucket = layers.get(depth) ?? [];
+    bucket.push(table);
+    layers.set(depth, bucket);
+  }
+
+  const sortedDepths = Array.from(layers.keys()).sort((a, b) => a - b);
+  const COL_GAP = 320;
+  const ROW_GAP = 270;
+  const START_X = 80;
+  const START_Y = 80;
+
+  const positions: Record<string, Position> = {};
+  sortedDepths.forEach((depth, rowIdx) => {
+    const rowTables = layers.get(depth) ?? [];
+    rowTables.forEach((table, colIdx) => {
+      positions[table.sourceId] = {
+        x: START_X + colIdx * COL_GAP,
+        y: START_Y + rowIdx * ROW_GAP,
+      };
+    });
+  });
+
+  return positions;
+}
 
 /**
  * Deterministic Merise MCD auto-layout:

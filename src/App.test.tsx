@@ -69,6 +69,7 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
       sqlDialect: "postgresql",
       quoteAllIdentifiers: false,
       selection: null,
+      selectedMldTableId: null,
       past: [],
       future: [],
     });
@@ -125,6 +126,32 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     fireEvent.keyDown(searchInput, { key: "Enter" });
 
     expect(screen.getByLabelText("Nom de l'entité")).toHaveValue("Entrepot");
+  });
+
+  it("affiche la vue MLD interactive, permet de renommer une table, d'ajouter un index et met à jour le SQL", () => {
+    render(<App />);
+
+    // Basculer sur l'onglet MLD
+    fireEvent.click(screen.getByRole("button", { name: "MLD" }));
+    expect(
+      screen.getByRole("toolbar", { name: "Outils MLD" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Inspecteur MLD")).toBeInTheDocument();
+
+    // Sélectionner la table "commande" depuis le répertoire MLD
+    fireEvent.click(screen.getByRole("button", { name: "Table commande" }));
+
+    // Personnaliser son nom SQL et ajouter un index UNIQUE
+    fireEvent.change(screen.getByLabelText("Nom SQL personnalisé"), {
+      target: { value: "commandes_clients" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Index" }));
+
+    // Vérifier immédiatement dans la vue SQL via le raccourci "Voir SQL"
+    fireEvent.click(screen.getByRole("button", { name: "Voir SQL" }));
+    const output = screen.getByTestId("sql-output");
+    expect(output.textContent).toContain("CREATE TABLE commandes_clients");
+    expect(output.textContent).toContain("idx_commandes_clients_");
   });
 
   it("gère le sélecteur de thème 3 modes (Clair / Sombre / Système) et l'inspecteur", () => {

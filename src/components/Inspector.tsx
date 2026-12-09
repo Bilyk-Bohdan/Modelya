@@ -23,10 +23,12 @@ import {
   type InheritanceStrategy,
   type McdAttribute,
   type MldModel,
+  type MldTable,
   type Position,
   type ValidationDiagnostic,
   type WorkspaceView,
 } from "@/core";
+import { MldInspector } from "@/components/MldInspector";
 import type { ResolvedTheme } from "@/lib/theme";
 import {
   useProjectStore,
@@ -267,14 +269,17 @@ interface InspectorProps {
   mld: MldModel;
   diagnostics: ValidationDiagnostic[];
   onFocusNode: (selection: EditorSelection, position: Position) => void;
+  onFocusMldTable: (table: MldTable) => void;
 }
 
 export function Inspector({
+  activeView,
   activeViewLabel,
   resolvedTheme,
   mld,
   diagnostics,
   onFocusNode,
+  onFocusMldTable,
 }: InspectorProps) {
   const {
     project,
@@ -350,8 +355,14 @@ export function Inspector({
     >
       {/* Contenu scrollable */}
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {/* === ÉDITION D'ENTITÉ === */}
-        {selectedEntity ? (
+        {activeView === "mld" ? (
+          <MldInspector
+            mld={mld}
+            onJumpToMcdSource={onFocusNode}
+            onFocusMldTable={onFocusMldTable}
+          />
+        ) : /* === ÉDITION D'ENTITÉ === */
+        selectedEntity ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <button

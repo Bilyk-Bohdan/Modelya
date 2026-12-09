@@ -82,4 +82,31 @@ describe("projectStore (CRUD MCD, connexions, undo/redo, auto-layout)", () => {
     // Le parent doit être positionné au-dessus de son enfant
     expect(parent.position.y).toBeLessThan(child.position.y);
   });
+
+  it("persiste les positions manuelles MLD, le renommage de table et les index personnalisés", () => {
+    const e1 = useProjectStore.getState().addEntity({ x: 10, y: 10 });
+    const store = useProjectStore.getState();
+
+    store.setMldTablePosition(e1, { x: 420, y: 310 });
+    store.updateMldTableOverride(e1, { tableName: "custom_orders" });
+    store.addMldCustomIndex(e1, {
+      name: "idx_custom_orders_id",
+      columns: ["id"],
+      isUnique: true,
+    });
+
+    const override = useProjectStore.getState().project.mldOptions.tableOverrides[e1];
+    expect(override.position).toEqual({ x: 420, y: 310 });
+    expect(override.tableName).toBe("custom_orders");
+    expect(override.indexes).toHaveLength(1);
+
+    // Supprimer l'index et réinitialiser la position conserve le nom personnalisé
+    useProjectStore.getState().deleteMldCustomIndex(e1, "idx_custom_orders_id");
+    useProjectStore.getState().resetMldPositions();
+    const afterReset =
+      useProjectStore.getState().project.mldOptions.tableOverrides[e1];
+    expect(afterReset.position).toBeUndefined();
+    expect(afterReset.tableName).toBe("custom_orders");
+    expect(afterReset.indexes).toEqual([]);
+  });
 });

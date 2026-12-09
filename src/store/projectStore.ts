@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import {
   computeMcdAutoLayout,
+  computeMldAutoLayout,
   createEcommerceExampleProject,
   createEmptyProject,
+  transformMcdToMld,
   type Cardinality,
   type McdAssociation,
   type McdAssociationLink,
@@ -10,7 +12,9 @@ import {
   type McdEntity,
   type McdInheritance,
   type McdModel,
+  type MldIndexSpec,
   type MldOptions,
+  type MldTableOverride,
   type ModelyaProject,
   type Position,
   type SqlDialect,
@@ -38,6 +42,7 @@ interface ProjectState {
   sqlDialect: SqlDialect;
   quoteAllIdentifiers: boolean;
   selection: EditorSelection | null;
+  selectedMldTableId: string | null;
   past: McdModel[];
   future: McdModel[];
 
@@ -46,6 +51,18 @@ interface ProjectState {
   setQuoteAllIdentifiers: (quote: boolean) => void;
   updateMldOptions: (patch: Partial<MldOptions>) => void;
   setProjectName: (name: string) => void;
+
+  // MLD visual & override controls
+  setSelectedMldTableId: (tableId: string | null) => void;
+  setMldTablePosition: (sourceId: string, position: Position) => void;
+  updateMldTableOverride: (
+    sourceId: string,
+    patch: Partial<MldTableOverride>,
+  ) => void;
+  addMldCustomIndex: (sourceId: string, index: MldIndexSpec) => void;
+  deleteMldCustomIndex: (sourceId: string, indexName: string) => void;
+  autoLayoutMld: () => void;
+  resetMldPositions: () => void;
 
   // Project lifecycle
   loadExampleProject: () => void;
@@ -173,11 +190,154 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   sqlDialect: "postgresql",
   quoteAllIdentifiers: false,
   selection: null,
+  selectedMldTableId: null,
   past: [],
   future: [],
 
   setSqlDialect: (sqlDialect) => set({ sqlDialect }),
   setQuoteAllIdentifiers: (quoteAllIdentifiers) => set({ quoteAllIdentifiers }),
+
+  setSelectedMldTableId: (selectedMldTableId) => set({ selectedMldTableId }),
+
+  setMldTablePosition: (sourceId, position) =>
+    set((state) => {
+      const current = state.project.mldOptions.tableOverrides[sourceId] ?? {};
+      return {
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            tableOverrides: {
+              ...state.project.mldOptions.tableOverrides,
+              [sourceId]: {
+                ...current,
+                position,
+              },
+            },
+          },
+        },
+      };
+    }),
+
+  updateMldTableOverride: (sourceId, patch) =>
+    set((state) => {
+      const current = state.project.mldOptions.tableOverrides[sourceId] ?? {};
+      const nextOverride: MldTableOverride = {
+        ...current,
+        ...patch,
+      };
+      if (!nextOverride.tableName?.trim()) {
+        delete nextOverride.tableName;
+      }
+      return {
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            tableOverrides: {
+              ...state.project.mldOptions.tableOverrides,
+              [sourceId]: nextOverride,
+            },
+          },
+        },
+      };
+    }),
+
+  addMldCustomIndex: (sourceId, index) =>
+    set((state) => {
+      const current = state.project.mldOptions.tableOverrides[sourceId] ?? {};
+      const existing = current.indexes ?? [];
+      return {
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            tableOverrides: {
+              ...state.project.mldOptions.tableOverrides,
+              [sourceId]: {
+                ...current,
+                indexes: [...existing, index],
+              },
+            },
+          },
+        },
+      };
+    }),
+
+  deleteMldCustomIndex: (sourceId, indexName) =>
+    set((state) => {
+      const current = state.project.mldOptions.tableOverrides[sourceId];
+      if (!current?.indexes) return state;
+      return {
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            tableOverrides: {
+              ...state.project.mldOptions.tableOverrides,
+              [sourceId]: {
+                ...current,
+                indexes: current.indexes.filter((idx) => idx.name !== indexName),
+              },
+            },
+          },
+        },
+      };
+    }),
+
+  autoLayoutMld: () =>
+    set((state) => {
+      const mld = transformMcdToMld(
+        state.project.mcd,
+        state.project.mldOptions,
+      );
+      const positions = computeMldAutoLayout(mld);
+      const nextOverrides = { ...state.project.mldOptions.tableOverrides };
+      for (const [sourceId, position] of Object.entries(positions)) {
+        nextOverrides[sourceId] = {
+          ...(nextOverrides[sourceId] ?? {}),
+          position,
+        };
+      }
+      return {
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            tableOverrides: nextOverrides,
+          },
+        },
+      };
+    }),
+
+  resetMldPositions: () =>
+    set((state) => {
+      const nextOverrides: Record<string, MldTableOverride> = {};
+      for (const [sourceId, override] of Object.entries(
+        state.project.mldOptions.tableOverrides,
+      )) {
+        const rest = { ...override };
+        delete rest.position;
+        if (rest.tableName || (rest.indexes && rest.indexes.length > 0)) {
+          nextOverrides[sourceId] = rest;
+        }
+      }
+      return {
+        project: {
+          ...state.project,
+          updatedAt: new Date().toISOString(),
+          mldOptions: {
+            ...state.project.mldOptions,
+            tableOverrides: nextOverrides,
+          },
+        },
+      };
+    }),
 
   updateMldOptions: (patch) =>
     set((state) => ({
@@ -204,6 +364,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({
       project: createEcommerceExampleProject(),
       selection: null,
+      selectedMldTableId: null,
       past: [],
       future: [],
     }),
@@ -212,6 +373,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({
       project: createEmptyProject(),
       selection: null,
+      selectedMldTableId: null,
       past: [],
       future: [],
     }),
@@ -220,6 +382,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({
       project,
       selection: null,
+      selectedMldTableId: null,
       past: [],
       future: [],
     }),

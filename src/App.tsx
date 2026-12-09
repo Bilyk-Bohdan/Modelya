@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  type Edge,
-  type Node,
-} from "@xyflow/react";
-import {
   Code2,
   Database,
   Infinity as InfinityIcon,
@@ -21,11 +12,13 @@ import {
 import {
   transformMcdToMld,
   validateMcd,
+  type MldTable,
   type Position,
   type WorkspaceView,
 } from "@/core";
 import { Inspector } from "@/components/Inspector";
 import { McdCanvas } from "@/components/mcd/McdCanvas";
+import { MldCanvas } from "@/components/mld/MldCanvas";
 import { SqlView } from "@/components/SqlView";
 import { isTauri } from "@/lib/platform";
 import {
@@ -76,9 +69,6 @@ const THEME_OPTIONS: Array<{
   { id: "system", label: "Thème système", icon: Monitor },
 ];
 
-const EMPTY_NODES: Node[] = [];
-const EMPTY_EDGES: Edge[] = [];
-
 export default function App() {
   const {
     themePreference,
@@ -91,8 +81,12 @@ export default function App() {
     toggleInspector,
   } = useUiStore();
 
-  const { project, setSelection } = useProjectStore();
-  const [focusRequest, setFocusRequest] = useState<{
+  const { project, setSelection, setSelectedMldTableId } = useProjectStore();
+  const [mcdFocusRequest, setMcdFocusRequest] = useState<{
+    position: Position;
+    nonce: number;
+  } | null>(null);
+  const [mldFocusRequest, setMldFocusRequest] = useState<{
     position: Position;
     nonce: number;
   } | null>(null);
@@ -119,9 +113,18 @@ export default function App() {
     (target: EditorSelection, position: Position) => {
       setSelection(target);
       setActiveView("mcd");
-      setFocusRequest({ position, nonce: Date.now() });
+      setMcdFocusRequest({ position, nonce: Date.now() });
     },
     [setSelection, setActiveView],
+  );
+
+  const handleFocusMldTable = useCallback(
+    (table: MldTable) => {
+      setSelectedMldTableId(table.id);
+      setActiveView("mld");
+      setMldFocusRequest({ position: table.position, nonce: Date.now() });
+    },
+    [setSelectedMldTableId, setActiveView],
   );
 
   const desktopMode = isTauri();
@@ -234,54 +237,18 @@ export default function App() {
             <McdCanvas
               resolvedTheme={resolvedTheme}
               diagnostics={diagnostics}
-              focusRequest={focusRequest}
+              focusRequest={mcdFocusRequest}
             />
-          ) : activeView === "sql" ? (
-            <SqlView mld={mld} diagnostics={diagnostics} />
+          ) : activeView === "mld" ? (
+            <MldCanvas
+              mld={mld}
+              resolvedTheme={resolvedTheme}
+              focusRequest={mldFocusRequest}
+              onOpenSql={() => setActiveView("sql")}
+              onOpenMcd={() => setActiveView("mcd")}
+            />
           ) : (
-            <div className="relative h-full w-full">
-              <ReactFlow
-                nodes={EMPTY_NODES}
-                edges={EMPTY_EDGES}
-                className={resolvedTheme}
-                onlyRenderVisibleElements
-                fitView
-              >
-                <Background
-                  variant={BackgroundVariant.Dots}
-                  gap={20}
-                  size={1.25}
-                />
-                <Controls />
-                <MiniMap pannable zoomable />
-              </ReactFlow>
-
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                <div className="pointer-events-auto max-w-md rounded-xl border border-border bg-elevated/92 p-6 text-center shadow-float backdrop-blur-md">
-                  <p className="text-[11px] font-semibold tracking-wider text-accent uppercase">
-                    {activeTabMeta.label} — {activeTabMeta.description}
-                  </p>
-                  <h1 className="mt-2 text-lg font-semibold text-foreground">
-                    {project.name}
-                  </h1>
-                  <p className="mt-2 text-xs leading-relaxed text-secondary">
-                    {mld.tables.length} table
-                    {mld.tables.length > 1 ? "s" : ""} dérivée
-                    {mld.tables.length > 1 ? "s" : ""} en temps réel depuis le
-                    MCD. La vue visuelle interactive MLD arrive au Jalon 4 —
-                    vous pouvez déjà consulter le DDL dans{" "}
-                    <button
-                      type="button"
-                      onClick={() => setActiveView("sql")}
-                      className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
-                    >
-                      SQL
-                    </button>
-                    .
-                  </p>
-                </div>
-              </div>
-            </div>
+            <SqlView mld={mld} diagnostics={diagnostics} />
           )}
         </main>
 
@@ -294,6 +261,7 @@ export default function App() {
             mld={mld}
             diagnostics={diagnostics}
             onFocusNode={handleFocusNode}
+            onFocusMldTable={handleFocusMldTable}
           />
         )}
       </div>
