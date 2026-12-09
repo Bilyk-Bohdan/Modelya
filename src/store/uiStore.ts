@@ -1,49 +1,46 @@
 import { create } from "zustand";
 import type { WorkspaceView } from "@/core";
+import {
+  getStoredThemePreference,
+  getSystemTheme,
+  persistThemePreference,
+  resolveTheme,
+  type ResolvedTheme,
+  type ThemePreference,
+} from "@/lib/theme";
 
-export type ThemeMode = "light" | "dark";
+export type { ResolvedTheme, ThemePreference };
 
 interface UiState {
-  theme: ThemeMode;
+  themePreference: ThemePreference;
+  resolvedTheme: ResolvedTheme;
   activeView: WorkspaceView;
   inspectorOpen: boolean;
-  setTheme: (theme: ThemeMode) => void;
-  toggleTheme: () => void;
+  setThemePreference: (preference: ThemePreference) => void;
+  setSystemTheme: (systemTheme: ResolvedTheme) => void;
   setActiveView: (view: WorkspaceView) => void;
   toggleInspector: () => void;
 }
 
-function getInitialTheme(): ThemeMode {
-  if (typeof window === "undefined") {
-    return "light";
-  }
-  const stored = window.localStorage.getItem("modelya-theme");
-  if (stored === "light" || stored === "dark") {
-    return stored;
-  }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
+const initialPreference = getStoredThemePreference();
+const initialResolved = resolveTheme(initialPreference, getSystemTheme());
 
 export const useUiStore = create<UiState>((set) => ({
-  theme: getInitialTheme(),
+  themePreference: initialPreference,
+  resolvedTheme: initialResolved,
   activeView: "mcd",
   inspectorOpen: true,
-  setTheme: (theme) => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("modelya-theme", theme);
-    }
-    set({ theme });
+  setThemePreference: (themePreference) => {
+    persistThemePreference(themePreference);
+    set({
+      themePreference,
+      resolvedTheme: resolveTheme(themePreference),
+    });
   },
-  toggleTheme: () =>
-    set((state) => {
-      const next: ThemeMode = state.theme === "dark" ? "light" : "dark";
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem("modelya-theme", next);
-      }
-      return { theme: next };
-    }),
+  setSystemTheme: (systemTheme) =>
+    set((state) => ({
+      resolvedTheme: resolveTheme(state.themePreference, systemTheme),
+    })),
   setActiveView: (activeView) => set({ activeView }),
   toggleInspector: () =>
     set((state) => ({ inspectorOpen: !state.inspectorOpen })),
