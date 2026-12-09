@@ -1,7 +1,7 @@
 {
   "name": "modelya",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Application desktop open-source (macOS & Windows) d'édition de schémas Merise (MCD, MLD, SQL) sans limite d'entités.",
   "license": "MIT",
   "type": "module",

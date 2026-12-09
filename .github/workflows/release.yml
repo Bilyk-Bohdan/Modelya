@@ -72,11 +72,18 @@ jobs:
           releaseBody: |
             ## Modelya v__VERSION__
 
-            Installateurs desktop pour **macOS** (Apple Silicon & Intel) et **Windows** (64 bits).
+            Installateurs desktop pour **macOS** (`.dmg` Apple Silicon & Intel) et **Windows** (`.exe` / `.msi` 64 bits).
+
+            ### Nouveautés principales
+            - Éditeur visuel **MCD** sans limite d'entités (entités, associations binaires / n-aires / réflexives, identifiants relatifs, héritages `X`/`T`/`XT`, suivi automatique des associations, anti-chevauchement, menu contextuel au clic, recherche rapide `⌘K`/`Ctrl+K`, undo/redo, auto-layout).
+            - **MLD synchronisé en temps réel** (tables relationnelles, clés étrangères, stratégies d'héritage `Joined` / `Single Table` / `Table per Class`, renommage SQL, index personnalisés).
+            - **Génération SQL multi-dialectes** : PostgreSQL, MySQL et SQLite.
+            - **Format ouvert `.modelya`**, onglets multi-fichiers, autosave local, 3 modèles d'exemple et exports **SVG, PNG (2x), PDF et SQL**.
+            - Thème **Clair / Sombre Graphite / Système** avec synchronisation de la barre de titre native.
 
             > **Note (builds non signés)** :
             > - **macOS** : si Gatekeeper bloque l'ouverture, faites un clic droit sur `Modelya.app` → *Ouvrir*, ou lancez `xattr -cr /Applications/Modelya.app`.
             > - **Windows** : si SmartScreen affiche un avertissement, cliquez sur *Informations complémentaires* → *Exécuter quand même*.
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
