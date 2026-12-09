@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { createEcommerceExampleProject } from "./core";
 import { THEME_STORAGE_KEY } from "./lib/theme";
+import { useProjectStore } from "./store/projectStore";
 import { useUiStore } from "./store/uiStore";
 
 function createControllableMatchMedia(initialMatches = false) {
@@ -14,10 +16,14 @@ function createControllableMatchMedia(initialMatches = false) {
     },
     media: query,
     onchange: null,
-    addListener: (cb) => listeners.add(cb as (event: MediaQueryListEvent) => void),
+    addListener: (cb) =>
+      listeners.add(cb as (event: MediaQueryListEvent) => void),
     removeListener: (cb) =>
       listeners.delete(cb as (event: MediaQueryListEvent) => void),
-    addEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
+    addEventListener: (
+      _type: string,
+      cb: EventListenerOrEventListenerObject,
+    ) => {
       if (typeof cb === "function") {
         listeners.add(cb as (event: MediaQueryListEvent) => void);
       }
@@ -45,7 +51,7 @@ function createControllableMatchMedia(initialMatches = false) {
   return { mock, trigger };
 }
 
-describe("App (socle Modelya)", () => {
+describe("App (socle Modelya + moteur Jalon 2)", () => {
   const originalMatchMedia = window.matchMedia;
 
   beforeEach(() => {
@@ -58,6 +64,11 @@ describe("App (socle Modelya)", () => {
       activeView: "mcd",
       inspectorOpen: true,
     });
+    useProjectStore.setState({
+      project: createEcommerceExampleProject(),
+      sqlDialect: "postgresql",
+      quoteAllIdentifiers: false,
+    });
   });
 
   afterEach(() => {
@@ -65,7 +76,7 @@ describe("App (socle Modelya)", () => {
     window.matchMedia = originalMatchMedia;
   });
 
-  it("affiche la barre d'en-tête et les onglets MCD, MLD et SQL", () => {
+  it("affiche la barre d'en-tête, les onglets MCD/MLD/SQL et la validation Merise", () => {
     render(<App />);
 
     expect(screen.getByText("Modelya")).toBeInTheDocument();
@@ -76,16 +87,30 @@ describe("App (socle Modelya)", () => {
     );
     expect(screen.getByRole("button", { name: "MLD" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "SQL" })).toBeInTheDocument();
+    expect(screen.getByText("Validation Merise")).toBeInTheDocument();
   });
 
-  it("bascule entre les vues MCD, MLD et SQL", () => {
+  it("bascule vers la vue SQL et régénère le script selon le dialecte et la stratégie d'héritage", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "SQL" }));
-    expect(
-      screen.getByText("Générateur SQL (PostgreSQL, MySQL, SQLite)"),
-    ).toBeInTheDocument();
 
+    const output = screen.getByTestId("sql-output");
+    expect(output.textContent).toContain("Modelya — Script SQL (PostgreSQL)");
+    expect(output.textContent).toContain("CREATE TABLE client_particulier");
+
+    // Passage au dialecte SQLite
+    fireEvent.click(screen.getByRole("button", { name: "SQLite" }));
+    expect(output.textContent).toContain("PRAGMA foreign_keys = ON;");
+
+    // Passage en héritage single_table -> plus de table client_particulier
+    fireEvent.change(screen.getByLabelText("Stratégie d'héritage"), {
+      target: { value: "single_table" },
+    });
+    expect(output.textContent).not.toContain("CREATE TABLE client_particulier");
+    expect(output.textContent).toContain("type_client");
+
+    // Retour vue MLD
     fireEvent.click(screen.getByRole("button", { name: "MLD" }));
     expect(
       screen.getByText("MLD — Modèle Logique de Données"),
@@ -106,21 +131,18 @@ describe("App (socle Modelya)", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(document.documentElement.dataset.theme).toBe("light");
 
-    // Passage en mode sombre explicite
     fireEvent.click(darkBtn);
     expect(darkBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
 
-    // Passage en mode clair explicite
     fireEvent.click(lightBtn);
     expect(lightBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
 
-    // Retour en mode système + changement OS en direct vers sombre
     fireEvent.click(systemBtn);
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
     act(() => {
@@ -129,7 +151,6 @@ describe("App (socle Modelya)", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(document.documentElement.dataset.theme).toBe("dark");
 
-    // Bascule de l'inspecteur
     expect(screen.getByLabelText("Inspecteur")).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Afficher ou masquer l'inspecteur" }),
