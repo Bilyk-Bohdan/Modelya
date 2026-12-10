@@ -1,7 +1,7 @@
 # Modelya
 
 [![Release v3.0.1](https://img.shields.io/badge/Download-Modelya%20v3.0.1-4F46E5?style=for-the-badge)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel%20(.dmg%20%2F%20.zip)-111318?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel%20(1%20commande)-111318?style=for-the-badge&logo=apple&logoColor=white)](#macos-apple-silicon--intel)
 [![Windows](https://img.shields.io/badge/Windows-64%20bits%20(.exe%20%2F%20.msi%20%2F%20.zip)-0284C7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
 [![License: MIT](https://img.shields.io/badge/Licence-MIT-059669?style=for-the-badge)](LICENSE)
 
@@ -9,41 +9,26 @@ Application desktop **open-source (MIT)** pour **macOS et Windows** d'édition d
 
 ---
 
-## Télécharger Modelya (v3.0.1)
+## Installer Modelya (v3.0.1)
 
-### Installation rapide sur macOS — recommandée (sans avertissement Gatekeeper)
+### macOS (Apple Silicon & Intel)
 
-Ouvrez le **Terminal** et collez cette commande (détecte automatiquement Apple Silicon M1–M4 ou Intel, installe `Modelya.app` dans *Applications* sans quarantaine Safari et l'ouvre directement) :
+Ouvrez le **Terminal** et collez cette commande unique (installe ou met à jour `Modelya.app` dans *Applications* sans avertissement Gatekeeper) :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Bilyk-Bohdan/Modelya/main/install-macos.sh | sh
 ```
 
-### Téléchargement manuel (Windows & macOS)
+### Windows (64 bits)
 
-Accédez directement à la dernière release prête à l'emploi (installateurs classiques **ou archives portables sans installation**) :
+👉 **[Télécharger Modelya v3.0.1 pour Windows](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)**
 
-👉 **[Télécharger Modelya v3.0.1 (macOS & Windows)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)**
-
-#### Version portable — sans installation (`.zip`)
-
-| Système | Archive portable à télécharger | Utilisation |
+| Format | Fichier à télécharger | Utilisation |
 | --- | --- | --- |
-| **Windows (64 bits) — Portable** | `Modelya_3.0.1_windows-x64-portable.zip` | Décompresser l'archive et double-cliquer sur **`Modelya.exe`** |
-| **macOS (Apple Silicon M1–M4) — Portable** | `Modelya_3.0.1_macos-aarch64-portable.zip` | Décompresser l'archive et lancer **`Modelya.app`** directement |
-| **macOS (Intel) — Portable** | `Modelya_3.0.1_macos-x64-portable.zip` | Décompresser l'archive et lancer **`Modelya.app`** directement |
+| **Installateur classique** | `Modelya_3.0.1_x64-setup.exe` (ou `.msi`) | Double-cliquer sur l'installateur `.exe` |
+| **Version portable (sans installation)** | `Modelya_3.0.1_windows-x64-portable.zip` | Décompresser l'archive et double-cliquer sur **`Modelya.exe`** |
 
-#### Installateurs classiques
-
-| Système | Fichier à télécharger | Installation |
-| --- | --- | --- |
-| **macOS (Apple Silicon M1/M2/M3/M4)** | `Modelya_3.0.1_aarch64.dmg` | Ouvrir le `.dmg` et glisser **Modelya** dans *Applications* |
-| **macOS (Intel)** | `Modelya_3.0.1_x64.dmg` | Ouvrir le `.dmg` et glisser **Modelya** dans *Applications* |
-| **Windows (64 bits)** | `Modelya_3.0.1_x64-setup.exe` (ou `.msi`) | Double-cliquer sur l'installateur `.exe` |
-
-> **Premier lancement après téléchargement navigateur (application open-source non notarisée)** :
-> - **macOS** : si vous téléchargez le `.dmg` ou `.zip` depuis Safari/Chrome et que macOS affiche *« Modelya est endommagé et ne peut pas être ouvert »*, privilégiez la **commande d'installation ci-dessus**, ou exécutez une fois `xattr -cr /Applications/Modelya.app` dans le Terminal.
-> - **Windows** : si Windows SmartScreen affiche un avertissement, cliquez sur **Informations complémentaires** → **Exécuter quand même**.
+> **Note Windows SmartScreen (application open-source non signée)** : si Windows affiche un avertissement, cliquez sur **Informations complémentaires** → **Exécuter quand même**.
 
 ---
 

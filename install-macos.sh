@@ -26,11 +26,11 @@ fi
 
 case "$ARCH" in
   arm64|aarch64)
-    PORTABLE_NAME="macos-aarch64-portable"
+    ARCHIVE_ARCH="aarch64"
     ARCH_LABEL="Apple Silicon (M1–M4)"
     ;;
   x86_64)
-    PORTABLE_NAME="macos-x64-portable"
+    ARCHIVE_ARCH="x64"
     ARCH_LABEL="Intel (x64)"
     ;;
   *)
@@ -53,7 +53,7 @@ else
   fi
 fi
 
-ARCHIVE_NAME="Modelya_${VERSION}_${PORTABLE_NAME}.zip"
+ARCHIVE_NAME="Modelya_${ARCHIVE_ARCH}.app.tar.gz"
 DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/${ARCHIVE_NAME}"
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/modelya-install.XXXXXX")"
@@ -67,7 +67,7 @@ curl -fL --progress-bar "$DOWNLOAD_URL" -o "${TMP_DIR}/${ARCHIVE_NAME}"
 
 echo "Extraction de ${APP_NAME}..."
 mkdir -p "${TMP_DIR}/extract"
-ditto -xk "${TMP_DIR}/${ARCHIVE_NAME}" "${TMP_DIR}/extract"
+tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "${TMP_DIR}/extract"
 
 EXTRACTED_APP="${TMP_DIR}/extract/${APP_NAME}"
 if [ ! -d "$EXTRACTED_APP" ]; then
@@ -78,7 +78,7 @@ fi
 # Supprime tout attribut de quarantaine éventuel
 xattr -cr "$EXTRACTED_APP" 2>/dev/null || true
 
-# Vérifie que la signature du bundle est propre (et répare si c'est une ancienne release linker-signed)
+# Vérifie que la signature du bundle est propre (et applique une signature ad-hoc si nécessaire)
 if ! codesign --verify --deep --strict "$EXTRACTED_APP" >/dev/null 2>&1; then
   echo "Application d'une signature ad-hoc locale propre..."
   codesign --force --deep --sign - "$EXTRACTED_APP" >/dev/null 2>&1

@@ -1,15 +1,19 @@
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   RefreshCw,
   Sparkles,
+  Terminal,
   X,
 } from "lucide-react";
 import {
   CURRENT_APP_VERSION,
   GITHUB_RELEASES_PAGE_URL,
+  MACOS_INSTALL_COMMAND,
   openExternalUrl,
   type UpdateCheckResult,
 } from "@/lib/updater";
@@ -37,13 +41,28 @@ export function UpdateModal({
   onRecheck,
 }: UpdateModalProps) {
   const { tr } = useT();
+  const [copiedCommand, setCopiedCommand] = useState(false);
   if (!open) return null;
 
   const currentVersion = result?.currentVersion ?? CURRENT_APP_VERSION;
+  const isMacUpdate =
+    result?.status === "available" &&
+    (result.platformHint === "macos-arm64" ||
+      result.platformHint === "macos-x64");
 
   const handleOpenLink = (url: string) => (e: MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     void openExternalUrl(url);
+  };
+
+  const handleCopyMacCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(MACOS_INSTALL_COMMAND);
+      setCopiedCommand(true);
+      window.setTimeout(() => setCopiedCommand(false), 2000);
+    } catch {
+      // Clipboard indisponible
+    }
   };
 
   const releasePageUrl =
@@ -119,44 +138,86 @@ export function UpdateModal({
                 </div>
               )}
 
-              {result.recommendedAsset && (
-                <a
-                  href={result.recommendedAsset.downloadUrl}
-                  onClick={handleOpenLink(result.recommendedAsset.downloadUrl)}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {tr("Télécharger", "Download")}{" "}
-                  {result.recommendedAsset.name}
-                  {result.recommendedAsset.size > 0 && (
-                    <span className="opacity-80">
-                      ({formatFileSize(result.recommendedAsset.size)})
-                    </span>
-                  )}
-                </a>
-              )}
-
-              {result.allAssets.length > 1 && (
-                <div className="space-y-1">
-                  <p className="text-[10px] font-semibold tracking-wider text-muted uppercase">
-                    {tr("Tous les installateurs", "All installers")}
-                  </p>
-                  <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
-                    {result.allAssets.map((asset) => (
-                      <a
-                        key={asset.name}
-                        href={asset.downloadUrl}
-                        onClick={handleOpenLink(asset.downloadUrl)}
-                        className="flex items-center justify-between rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-[11px] text-foreground transition-colors hover:border-border hover:bg-hover"
-                      >
-                        <span className="truncate font-mono">{asset.name}</span>
-                        <span className="ml-2 shrink-0 text-[10px] text-muted">
-                          {formatFileSize(asset.size)}
-                        </span>
-                      </a>
-                    ))}
+              {isMacUpdate ? (
+                <div className="space-y-2 rounded-xl border border-border bg-subtle p-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Terminal className="h-3.5 w-3.5 text-accent" />
+                    {tr(
+                      "Mettre à jour sur macOS (Terminal)",
+                      "Update on macOS (Terminal)",
+                    )}
                   </div>
+                  <p className="text-[11px] text-secondary">
+                    {tr(
+                      "Copiez et collez cette commande dans le Terminal pour installer la nouvelle version sans blocage Gatekeeper :",
+                      "Copy and paste this command in Terminal to install the new version without Gatekeeper warnings:",
+                    )}
+                  </p>
+                  <code className="block overflow-x-auto rounded-lg border border-border-subtle bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-foreground select-all">
+                    {MACOS_INSTALL_COMMAND}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyMacCommand()}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
+                  >
+                    {copiedCommand ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        {tr("Commande copiée !", "Command copied!")}
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        {tr("Copier la commande", "Copy command")}
+                      </>
+                    )}
+                  </button>
                 </div>
+              ) : (
+                <>
+                  {result.recommendedAsset && (
+                    <a
+                      href={result.recommendedAsset.downloadUrl}
+                      onClick={handleOpenLink(result.recommendedAsset.downloadUrl)}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {tr("Télécharger", "Download")}{" "}
+                      {result.recommendedAsset.name}
+                      {result.recommendedAsset.size > 0 && (
+                        <span className="opacity-80">
+                          ({formatFileSize(result.recommendedAsset.size)})
+                        </span>
+                      )}
+                    </a>
+                  )}
+
+                  {result.allAssets.length > 1 && (
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-semibold tracking-wider text-muted uppercase">
+                        {tr("Tous les installateurs", "All installers")}
+                      </p>
+                      <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
+                        {result.allAssets.map((asset) => (
+                          <a
+                            key={asset.name}
+                            href={asset.downloadUrl}
+                            onClick={handleOpenLink(asset.downloadUrl)}
+                            className="flex items-center justify-between rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-[11px] text-foreground transition-colors hover:border-border hover:bg-hover"
+                          >
+                            <span className="truncate font-mono">
+                              {asset.name}
+                            </span>
+                            <span className="ml-2 shrink-0 text-[10px] text-muted">
+                              {formatFileSize(asset.size)}
+                            </span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           ) : result?.status === "up-to-date" ? (

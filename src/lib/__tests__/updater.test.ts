@@ -9,19 +9,19 @@ import {
 
 const SAMPLE_ASSETS: ReleaseAsset[] = [
   {
-    name: "Modelya_2.0.0_aarch64.dmg",
-    downloadUrl: "https://example.com/aarch64.dmg",
-    size: 7_000_000,
-  },
-  {
-    name: "Modelya_2.0.0_x64.dmg",
-    downloadUrl: "https://example.com/x64.dmg",
-    size: 7_200_000,
-  },
-  {
-    name: "Modelya_2.0.0_x64-setup.exe",
+    name: "Modelya_3.0.1_x64-setup.exe",
     downloadUrl: "https://example.com/setup.exe",
     size: 4_500_000,
+  },
+  {
+    name: "Modelya_3.0.1_windows-x64-portable.zip",
+    downloadUrl: "https://example.com/windows-x64-portable.zip",
+    size: 4_700_000,
+  },
+  {
+    name: "Modelya_aarch64.app.tar.gz",
+    downloadUrl: "https://example.com/aarch64.app.tar.gz",
+    size: 4_700_000,
   },
 ];
 
@@ -38,14 +38,10 @@ describe("updater (semver, sélection d'installateur et GitHub Releases)", () =>
   });
 
   it("sélectionne le bon installateur selon la plateforme", () => {
-    expect(pickAssetForPlatform(SAMPLE_ASSETS, "macos-arm64")?.name).toBe(
-      "Modelya_2.0.0_aarch64.dmg",
-    );
-    expect(pickAssetForPlatform(SAMPLE_ASSETS, "macos-x64")?.name).toBe(
-      "Modelya_2.0.0_x64.dmg",
-    );
+    expect(pickAssetForPlatform(SAMPLE_ASSETS, "macos-arm64")).toBeNull();
+    expect(pickAssetForPlatform(SAMPLE_ASSETS, "macos-x64")).toBeNull();
     expect(pickAssetForPlatform(SAMPLE_ASSETS, "windows-x64")?.name).toBe(
-      "Modelya_2.0.0_x64-setup.exe",
+      "Modelya_3.0.1_x64-setup.exe",
     );
     expect(pickAssetForPlatform(SAMPLE_ASSETS, "other")).toBeNull();
   });
@@ -54,10 +50,10 @@ describe("updater (semver, sélection d'installateur et GitHub Releases)", () =>
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          tag_name: "v2.0.0",
-          name: "Modelya v2.0.0",
+          tag_name: "v3.0.1",
+          name: "Modelya v3.0.1",
           body: "- Connecteurs logiques XOR/OR/AND",
-          html_url: "https://github.com/Bilyk-Bohdan/Modelya/releases/tag/v2.0.0",
+          html_url: "https://github.com/Bilyk-Bohdan/Modelya/releases/tag/v3.0.1",
           assets: SAMPLE_ASSETS.map((a) => ({
             name: a.name,
             browser_download_url: a.downloadUrl,
@@ -75,8 +71,9 @@ describe("updater (semver, sélection d'installateur et GitHub Releases)", () =>
 
     expect(result.status).toBe("available");
     if (result.status === "available") {
-      expect(result.latestVersion).toBe("2.0.0");
-      expect(result.recommendedAsset?.name).toBe("Modelya_2.0.0_aarch64.dmg");
+      expect(result.latestVersion).toBe("3.0.1");
+      expect(result.platformHint).toBe("macos-arm64");
+      expect(result.recommendedAsset).toBeNull();
     }
   });
 
@@ -96,14 +93,16 @@ describe("updater (semver, sélection d'installateur et GitHub Releases)", () =>
     expect(result.status).toBe("up-to-date");
   });
 
-  it("filtre les archives internes .tar.gz et conserve les installateurs et archives portables .zip", () => {
-    expect(isUserFacingReleaseAsset("Modelya_3.0.0_aarch64.dmg")).toBe(true);
+  it("ne conserve que les téléchargements Windows et exclut les archives macOS", () => {
+    expect(isUserFacingReleaseAsset("Modelya_3.0.1_x64-setup.exe")).toBe(true);
+    expect(isUserFacingReleaseAsset("Modelya_3.0.1_x64_en-US.msi")).toBe(true);
     expect(
-      isUserFacingReleaseAsset("Modelya_3.0.0_windows-x64-portable.zip"),
+      isUserFacingReleaseAsset("Modelya_3.0.1_windows-x64-portable.zip"),
     ).toBe(true);
+    expect(isUserFacingReleaseAsset("Modelya_3.0.1_aarch64.dmg")).toBe(false);
     expect(
-      isUserFacingReleaseAsset("Modelya_3.0.0_macos-aarch64-portable.zip"),
-    ).toBe(true);
+      isUserFacingReleaseAsset("Modelya_3.0.1_macos-aarch64-portable.zip"),
+    ).toBe(false);
     expect(isUserFacingReleaseAsset("Modelya_aarch64.app.tar.gz")).toBe(false);
   });
 

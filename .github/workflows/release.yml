@@ -18,12 +18,10 @@ jobs:
         include:
           - platform: macos-latest
             target: aarch64-apple-darwin
-            args: "--target aarch64-apple-darwin"
-            portable_name: "macos-aarch64-portable"
+            args: "--target aarch64-apple-darwin --bundles app"
           - platform: macos-latest
             target: x86_64-apple-darwin
-            args: "--target x86_64-apple-darwin"
-            portable_name: "macos-x64-portable"
+            args: "--target x86_64-apple-darwin --bundles app"
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: "--target x86_64-pc-windows-msvc"
@@ -73,22 +71,15 @@ jobs:
           releaseBody: |
             ## Modelya v__VERSION__
 
-            Installateurs desktop et **archives portables sans installation** (`.zip`) pour **macOS** (Apple Silicon & Intel) et **Windows** (64 bits).
-
-            ### Installation recommandée sur macOS (sans avertissement Gatekeeper)
-            Copiez-collez cette commande dans le Terminal (Apple Silicon & Intel — installe `Modelya.app` dans `/Applications` sans quarantaine Safari) :
+            ### Installation sur macOS (Apple Silicon & Intel)
+            Ouvrez le **Terminal** et exécutez cette commande unique (installe `Modelya.app` dans `/Applications` sans blocage Gatekeeper) :
             ```bash
             curl -fsSL https://raw.githubusercontent.com/Bilyk-Bohdan/Modelya/main/install-macos.sh | sh
             ```
 
-            ### Téléchargements disponibles
-            - **Sans installation (Portable `.zip`)** :
-              - **Windows 64 bits** : `Modelya___VERSION___windows-x64-portable.zip` (décompresser et lancer `Modelya.exe` directement)
-              - **macOS Apple Silicon (M1–M4)** : `Modelya___VERSION___macos-aarch64-portable.zip` (décompresser et lancer `Modelya.app`)
-              - **macOS Intel** : `Modelya___VERSION___macos-x64-portable.zip` (décompresser et lancer `Modelya.app`)
-            - **Installateurs classiques** :
-              - **macOS** : `.dmg` (Apple Silicon `aarch64` & Intel `x64`)
-              - **Windows** : `.exe` (NSIS) & `.msi`
+            ### Téléchargements Windows (64 bits)
+            - **Sans installation (Portable `.zip`)** : `Modelya___VERSION___windows-x64-portable.zip` (décompresser et lancer `Modelya.exe` directement)
+            - **Installateurs classiques** : `.exe` (NSIS) & `.msi`
 
             ### Nouveautés principales (v__VERSION__)
             - **Mises à jour intégrées (correctif v3.0.1)** : vérification native Rust sans blocage CORS et ouverture directe des téléchargements dans le navigateur système avec détection exacte de l'architecture (Apple Silicon / Intel / Windows).
@@ -102,30 +93,22 @@ jobs:
             - **Langue ukrainienne (`Українська`)** : interface, diagnostics Merise et parseur MLD traduits en Français, Anglais et Ukrainien.
             - **Export pour JMerise (`.sql`)** : génère un script MySQL directement compatible avec *Modélisation → MCD à partir d'un script MySQL* dans JMerise.
 
-            > **Note (builds open-source non notarisés)** :
-            > - **macOS** : si vous téléchargez le `.dmg` ou `.zip` depuis Safari/Chrome et que macOS affiche *« Modelya est endommagé »*, utilisez la commande d'installation ci-dessus ou lancez `xattr -cr /Applications/Modelya.app` dans le Terminal.
-            > - **Windows** : si SmartScreen affiche un avertissement, cliquez sur *Informations complémentaires* → *Exécuter quand même*.
+            > **Note Windows (build open-source non signé)** : si SmartScreen affiche un avertissement, cliquez sur *Informations complémentaires* → *Exécuter quand même*.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
 
-      - name: Package and upload portable archive (macOS)
+      - name: Verify macOS bundle signature
         if: matrix.platform == 'macos-latest'
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION=$(node -p "require('./package.json').version")
           APP_PATH="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Modelya.app"
-          ARCHIVE="Modelya_${VERSION}_${{ matrix.portable_name }}.zip"
           if [ ! -d "$APP_PATH" ]; then
             echo "Modelya.app not found at $APP_PATH"
             ls -la "src-tauri/target/${{ matrix.target }}/release/bundle/macos" || true
             exit 1
           fi
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE"
-          gh release upload "v${VERSION}" "$ARCHIVE" --clobber --repo "${{ github.repository }}"
 
       - name: Package and upload portable archive (Windows)
         if: matrix.platform == 'windows-latest'

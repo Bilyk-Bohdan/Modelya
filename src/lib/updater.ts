@@ -4,6 +4,7 @@ import { isTauri } from "./platform";
 export const GITHUB_REPO = "Bilyk-Bohdan/Modelya";
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
+export const MACOS_INSTALL_COMMAND = `curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPO}/main/install-macos.sh | sh`;
 export const CURRENT_APP_VERSION: string = packageJson.version;
 
 export interface ReleaseAsset {
@@ -23,6 +24,7 @@ export type UpdateCheckResult =
       releaseNotes: string;
       releaseUrl: string;
       publishedAt?: string;
+      platformHint: PlatformHint;
       recommendedAsset: ReleaseAsset | null;
       allAssets: ReleaseAsset[];
     }
@@ -117,10 +119,9 @@ export async function openExternalUrl(url: string): Promise<void> {
 export function isUserFacingReleaseAsset(name: string): boolean {
   const lower = name.toLowerCase();
   return (
-    lower.endsWith(".dmg") ||
     lower.endsWith(".exe") ||
     lower.endsWith(".msi") ||
-    lower.endsWith("-portable.zip")
+    lower.endsWith("windows-x64-portable.zip")
   );
 }
 
@@ -129,26 +130,6 @@ export function pickAssetForPlatform(
   hint: PlatformHint,
 ): ReleaseAsset | null {
   if (assets.length === 0) return null;
-
-  if (hint === "macos-arm64") {
-    return (
-      assets.find((a) => /aarch64.*\.dmg$/i.test(a.name)) ??
-      assets.find((a) => /arm64.*\.dmg$/i.test(a.name)) ??
-      assets.find((a) => /macos-aarch64-portable\.zip$/i.test(a.name)) ??
-      assets.find((a) => /\.dmg$/i.test(a.name)) ??
-      null
-    );
-  }
-
-  if (hint === "macos-x64") {
-    return (
-      assets.find((a) => /x64.*\.dmg$/i.test(a.name)) ??
-      assets.find((a) => /intel.*\.dmg$/i.test(a.name)) ??
-      assets.find((a) => /macos-x64-portable\.zip$/i.test(a.name)) ??
-      assets.find((a) => /\.dmg$/i.test(a.name)) ??
-      null
-    );
-  }
 
   if (hint === "windows-x64") {
     return (
@@ -160,6 +141,7 @@ export function pickAssetForPlatform(
     );
   }
 
+  // Sur macOS, la mise à jour passe par la commande Terminal (install-macos.sh)
   return null;
 }
 
@@ -258,7 +240,7 @@ export async function checkForUpdates(options?: {
     const filteredAssets = rawAssets.filter((a) =>
       isUserFacingReleaseAsset(a.name),
     );
-    const allAssets = filteredAssets.length > 0 ? filteredAssets : rawAssets;
+    const allAssets = filteredAssets;
 
     const hint = options?.platformHint ?? (await getPlatformHint());
     const recommendedAsset = pickAssetForPlatform(allAssets, hint);
@@ -271,6 +253,7 @@ export async function checkForUpdates(options?: {
       releaseNotes: data.body?.trim() || "",
       releaseUrl,
       publishedAt: data.published_at,
+      platformHint: hint,
       recommendedAsset,
       allAssets,
     };
