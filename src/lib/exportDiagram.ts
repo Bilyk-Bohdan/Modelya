@@ -1,4 +1,5 @@
 import {
+  generateJmeriseSql,
   generateSql,
   normalizeIdentifier,
   renderMcdToSvg,
@@ -182,6 +183,21 @@ export async function exportProjectAsSql(params: {
     defaultFileName: `${baseName}_${params.dialect}.sql`,
     mimeType: "text/sql;charset=utf-8",
     filterName: "Script SQL",
+    extensions: ["sql"],
+  });
+}
+
+export async function exportProjectForJmerise(params: {
+  project: ModelyaProject;
+  mld: MldModel;
+}): Promise<boolean> {
+  const sql = generateJmeriseSql(params.mld);
+  const baseName = normalizeIdentifier(params.project.name, true);
+  return saveTextFile({
+    content: sql,
+    defaultFileName: `${baseName}_jmerise.sql`,
+    mimeType: "text/sql;charset=utf-8",
+    filterName: "Script JMerise (MySQL)",
     extensions: ["sql"],
   });
 }

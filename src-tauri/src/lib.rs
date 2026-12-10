@@ -100,6 +100,8 @@ fn setup_macos_menu(app: &mut tauri::App) -> tauri::Result<()> {
         MenuItemBuilder::with_id("export-pdf", "Document PDF (.pdf)").build(app)?;
     let export_sql =
         MenuItemBuilder::with_id("export-sql", "Script SQL (.sql)").build(app)?;
+    let export_jmerise =
+        MenuItemBuilder::with_id("export-jmerise", "Export pour JMerise (.sql)").build(app)?;
 
     let export_submenu = SubmenuBuilder::new(app, "Exporter")
         .item(&export_svg)
@@ -107,6 +109,7 @@ fn setup_macos_menu(app: &mut tauri::App) -> tauri::Result<()> {
         .item(&export_pdf)
         .separator()
         .item(&export_sql)
+        .item(&export_jmerise)
         .build()?;
 
     let file_menu = SubmenuBuilder::new(app, "Fichier")
@@ -124,7 +127,17 @@ fn setup_macos_menu(app: &mut tauri::App) -> tauri::Result<()> {
         )?)
         .build()?;
 
+    let edit_undo = MenuItemBuilder::with_id("edit-undo", "Annuler")
+        .accelerator("CmdOrCtrl+Z")
+        .build(app)?;
+    let edit_redo = MenuItemBuilder::with_id("edit-redo", "Rétablir")
+        .accelerator("CmdOrCtrl+Shift+Z")
+        .build(app)?;
+
     let edit_menu = SubmenuBuilder::new(app, "Édition")
+        .item(&edit_undo)
+        .item(&edit_redo)
+        .separator()
         .item(&PredefinedMenuItem::cut(app, Some("Couper"))?)
         .item(&PredefinedMenuItem::copy(app, Some("Copier"))?)
         .item(&PredefinedMenuItem::paste(app, Some("Coller"))?)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -17,8 +17,11 @@ import {
 } from "@xyflow/react";
 import {
   computeDistributedBorderOffsets,
+  computeMagneticAlignment,
   findFreeSpawnPosition,
   resolveNonOverlappingPosition,
+  type AlignmentCandidate,
+  type AlignmentGuide,
   type EdgeAnchorInput,
   type HandleSide,
   type McdAssociation,
@@ -26,6 +29,7 @@ import {
   type Position,
   type ValidationDiagnostic,
 } from "@/core";
+import { AlignmentGuidesOverlay } from "@/components/canvas/AlignmentGuidesOverlay";
 import { useT } from "@/lib/i18n";
 import type { ResolvedTheme } from "@/lib/theme";
 import {
@@ -150,6 +154,36 @@ function McdCanvasInner({
   const [searchOpen, setSearchOpen] = useState(false);
   const [contextMenu, setContextMenu] =
     useState<CanvasContextMenuState | null>(null);
+  const [linkMode, setLinkMode] = useState<{
+    active: boolean;
+    sourceEntityId: string | null;
+  }>({ active: false, sourceEntityId: null });
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+  const alignModifierRef = useRef(false);
+
+  useEffect(() => {
+    const syncModifier = (event: KeyboardEvent | PointerEvent) => {
+      const next = event.metaKey || event.ctrlKey;
+      alignModifierRef.current = next;
+      if (!next) {
+        setAlignmentGuides((prev) => (prev.length > 0 ? [] : prev));
+      }
+    };
+    const clearModifier = () => {
+      alignModifierRef.current = false;
+      setAlignmentGuides([]);
+    };
+    window.addEventListener("keydown", syncModifier);
+    window.addEventListener("keyup", syncModifier);
+    window.addEventListener("pointermove", syncModifier);
+    window.addEventListener("blur", clearModifier);
+    return () => {
+      window.removeEventListener("keydown", syncModifier);
+      window.removeEventListener("keyup", syncModifier);
+      window.removeEventListener("pointermove", syncModifier);
+      window.removeEventListener("blur", clearModifier);
+    };
+  }, []);
 
   const getNodeRects = useCallback((): Array<
     NodeRect & { nodeType: string }
@@ -209,19 +243,23 @@ function McdCanvasInner({
         return;
       }
 
-      if (mod && event.key.toLowerCase() === "z") {
+      if (event.key === "Escape" && linkMode.active) {
         event.preventDefault();
-        if (event.shiftKey) {
-          redo();
-        } else {
-          undo();
-        }
+        setLinkMode({ active: false, sourceEntityId: null });
         return;
       }
 
-      if (mod && event.key.toLowerCase() === "y") {
+      if (!mod && event.key.toLowerCase() === "l") {
         event.preventDefault();
-        redo();
+        setLinkMode((prev) =>
+          prev.active
+            ? { active: false, sourceEntityId: null }
+            : {
+                active: true,
+                sourceEntityId:
+                  selection?.kind === "entity" ? selection.id : null,
+              },
+        );
         return;
       }
 
@@ -242,7 +280,7 @@ function McdCanvasInner({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selection, undo, redo, deleteSelection, duplicateSelection]);
+  }, [selection, deleteSelection, duplicateSelection, linkMode.active]);
 
   const diagCounts = useMemo(() => {
     const map = new Map<string, { errors: number; warnings: number }>();
@@ -302,6 +340,8 @@ function McdCanvasInner({
           errorCount: counts.errors,
           warningCount: counts.warnings,
           isWeakEntity: weakEntityIds.has(entity.id),
+          isLinkSource:
+            linkMode.active && linkMode.sourceEntityId === entity.id,
         },
       });
     }
@@ -366,7 +406,7 @@ function McdCanvasInner({
     }
 
     return list;
-  }, [project.mcd, selection, diagCounts, weakEntityIds]);
+  }, [project.mcd, selection, diagCounts, weakEntityIds, linkMode]);
 
   const edges = useMemo<MeriseFlowEdge[]>(() => {
     const rawEdges: MeriseFlowEdge[] = [];
@@ -435,6 +475,8 @@ function McdCanvasInner({
             selection?.kind === "association" && selection.id === assoc.id,
           data: {
             kind: "association-link",
+            linkId: link.id,
+            cardinality: link.cardinality,
             cardinalityLabel: `${link.cardinality.min},${link.cardinality.max}`,
             role: link.role,
             isRelativeIdentifier: link.isRelativeIdentifier,
@@ -756,6 +798,7 @@ function McdCanvasInner({
 
       const rects = getNodeRects();
       const rectById = new Map(rects.map((r) => [r.id, r]));
+      let nextGuides: AlignmentGuide[] = [];
 
       for (const change of posChanges) {
         if (!change.position) continue;
@@ -772,19 +815,72 @@ function McdCanvasInner({
         }
 
         const selfRect = rectById.get(change.id);
+        let targetPos = change.position;
+
+        // Aimantation d'alignement au maintien de ⌘ (macOS) / Ctrl (Windows)
+        if (alignModifierRef.current && selfRect) {
+          const connectedNodeIds = new Set<string>();
+          for (const edge of edges) {
+            if (edge.source === change.id) connectedNodeIds.add(edge.target);
+            if (edge.target === change.id) connectedNodeIds.add(edge.source);
+          }
+          // When dragging an entity, also treat entities sharing a direct association as connected neighbors
+          if (parsed.kind === "entity") {
+            for (const assoc of project.mcd.associations) {
+              if (assoc.links.some((l) => l.entityId === parsed.id)) {
+                for (const l of assoc.links) {
+                  if (l.entityId !== parsed.id) {
+                    connectedNodeIds.add(`entity:${l.entityId}`);
+                  }
+                }
+              }
+            }
+          }
+
+          const candidates: AlignmentCandidate[] = rects
+            .filter(
+              (r) =>
+                r.id !== change.id &&
+                r.nodeType !== "mcdGroup" &&
+                !(
+                  parsed.kind === "entity" &&
+                  r.nodeType === "mcdAssociation" &&
+                  connectedNodeIds.has(r.id)
+                ),
+            )
+            .map((r) => ({
+              id: r.id,
+              x: r.x,
+              y: r.y,
+              width: r.width,
+              height: r.height,
+              connected: connectedNodeIds.has(r.id),
+            }));
+
+          const aligned = computeMagneticAlignment({
+            draggedId: change.id,
+            desired: change.position,
+            width: selfRect.width,
+            height: selfRect.height,
+            candidates,
+          });
+          targetPos = aligned.position;
+          nextGuides = aligned.guides;
+        }
+
         const obstacles = selfRect
           ? buildObstaclesForDrag(change.id, selfRect.nodeType, rects)
           : [];
         const safePos = selfRect
           ? resolveNonOverlappingPosition(
-              change.position,
+              targetPos,
               selfRect.width,
               selfRect.height,
               obstacles,
               { x: selfRect.x, y: selfRect.y },
               28,
             )
-          : change.position;
+          : targetPos;
 
         if (selfRect) {
           selfRect.x = safePos.x;
@@ -793,8 +889,18 @@ function McdCanvasInner({
 
         moveNodePosition(parsed.kind, parsed.id, safePos, false);
       }
+
+      setAlignmentGuides((prev) =>
+        prev.length === 0 && nextGuides.length === 0 ? prev : nextGuides,
+      );
     },
-    [getNodeRects, buildObstaclesForDrag, moveNodePosition],
+    [
+      getNodeRects,
+      buildObstaclesForDrag,
+      moveNodePosition,
+      edges,
+      project.mcd.associations,
+    ],
   );
 
   const handleConnect = useCallback(
@@ -810,11 +916,34 @@ function McdCanvasInner({
     (_event: React.MouseEvent, node: Node) => {
       setContextMenu(null);
       const parsed = parseNodeId(node.id);
-      if (parsed) {
-        setSelection(parsed);
+      if (!parsed) return;
+
+      if (linkMode.active && parsed.kind === "entity") {
+        if (!linkMode.sourceEntityId) {
+          setLinkMode({ active: true, sourceEntityId: parsed.id });
+          setSelection(parsed);
+          return;
+        }
+        connectCanvasNodes(
+          `entity:${linkMode.sourceEntityId}`,
+          `entity:${parsed.id}`,
+        );
+        setLinkMode({ active: false, sourceEntityId: null });
+        return;
       }
+
+      if (linkMode.active && parsed.kind === "association" && linkMode.sourceEntityId) {
+        connectCanvasNodes(
+          `entity:${linkMode.sourceEntityId}`,
+          `association:${parsed.id}`,
+        );
+        setLinkMode({ active: false, sourceEntityId: null });
+        return;
+      }
+
+      setSelection(parsed);
     },
-    [setSelection],
+    [setSelection, linkMode, connectCanvasNodes],
   );
 
   const handlePaneContextMenu = useCallback(
@@ -948,11 +1077,15 @@ function McdCanvasInner({
           setContextMenu(null);
           recordHistorySnapshot();
         }}
+        onNodeDragStop={() => setAlignmentGuides([])}
         onConnect={handleConnect}
         onNodeClick={handleNodeClick}
         onEdgeClick={handleEdgeClick}
         onPaneClick={() => {
           setContextMenu(null);
+          if (linkMode.active) {
+            setLinkMode({ active: false, sourceEntityId: null });
+          }
           setSelection(null);
         }}
         onPaneContextMenu={handlePaneContextMenu}
@@ -966,6 +1099,7 @@ function McdCanvasInner({
         maxZoom={2}
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.25} />
+        <AlignmentGuidesOverlay guides={alignmentGuides} />
         <Controls />
         <MiniMap
           pannable
@@ -985,7 +1119,19 @@ function McdCanvasInner({
         <Panel position="top-left" className="!m-3">
           <McdToolbar
             edgeRoutingStyle={edgeRoutingStyle}
+            linkModeActive={linkMode.active}
             onChangeEdgeRoutingStyle={setEdgeRoutingStyle}
+            onToggleLinkMode={() =>
+              setLinkMode((prev) =>
+                prev.active
+                  ? { active: false, sourceEntityId: null }
+                  : {
+                      active: true,
+                      sourceEntityId:
+                        selection?.kind === "entity" ? selection.id : null,
+                    },
+              )
+            }
             onAddEntity={() =>
               addEntity(getViewportSpawnPosition(240, 150, "mcdEntity"))
             }
@@ -994,8 +1140,11 @@ function McdCanvasInner({
                 getViewportSpawnPosition(150, 44, "mcdAssociation"),
               )
             }
-            onAddConstraint={() =>
-              addConstraint(getViewportSpawnPosition(64, 40, "mcdConstraint"))
+            onAddConstraint={(operator) =>
+              addConstraint(
+                getViewportSpawnPosition(64, 40, "mcdConstraint"),
+                operator,
+              )
             }
             onAddInheritance={() =>
               addInheritance(getViewportSpawnPosition(60, 44, "mcdInheritance"))
@@ -1015,6 +1164,37 @@ function McdCanvasInner({
             canRedo={future.length > 0}
           />
         </Panel>
+
+        {linkMode.active && (
+          <Panel position="bottom-center" className="!mb-4">
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-full border border-merise-association/50 bg-elevated/95 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-float backdrop-blur-md"
+            >
+              <span className="h-2 w-2 rounded-full bg-merise-association" />
+              <span>
+                {linkMode.sourceEntityId
+                  ? tr(
+                      `Cliquez sur la 2ᵉ entité à relier à « ${project.mcd.entities.find((e) => e.id === linkMode.sourceEntityId)?.name ?? ""} »`,
+                      `Click the 2nd entity to link with "${project.mcd.entities.find((e) => e.id === linkMode.sourceEntityId)?.name ?? ""}"`,
+                    )
+                  : tr(
+                      "Mode Relier : cliquez sur la 1ʳᵉ entité puis sur la 2ᵉ",
+                      "Link mode: click the 1st entity, then the 2nd",
+                    )}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setLinkMode({ active: false, sourceEntityId: null })
+                }
+                className="ml-1 rounded-md border border-border-subtle bg-subtle px-1.5 py-0.5 text-[10px] text-secondary hover:text-foreground"
+              >
+                {tr("Annuler", "Cancel")}
+              </button>
+            </div>
+          </Panel>
+        )}
       </ReactFlow>
 
       <ContextMenu

@@ -33,6 +33,7 @@ import {
   exportDiagramAsPng,
   exportDiagramAsSvg,
   exportProjectAsSql,
+  exportProjectForJmerise,
 } from "@/lib/exportDiagram";
 import {
   initTauriFileOpenListener,
@@ -101,6 +102,8 @@ export default function App() {
     markActiveTabSaved,
     setSelection,
     setSelectedMldTableId,
+    undo,
+    redo,
   } = useProjectStore();
 
   const [mcdFocusRequest, setMcdFocusRequest] = useState<{
@@ -322,7 +325,61 @@ export default function App() {
     }
   }, [project, mld, sqlDialect, quoteAllIdentifiers, showToast, tr]);
 
-  // Global keyboard shortcuts (Cmd/Ctrl+, for Settings; file shortcuts on Web / Windows)
+  const handleExportJmerise = useCallback(async () => {
+    try {
+      const ok = await exportProjectForJmerise({ project, mld });
+      if (ok) {
+        showToast(
+          tr(
+            "Export JMerise prêt : dans JMerise, ouvrez Modélisation → MCD à partir d'un script MySQL.",
+            "JMerise export ready: in JMerise, open Modélisation → MCD from a MySQL script.",
+          ),
+        );
+      }
+    } catch {
+      showToast(
+        tr(
+          "Erreur lors de l'export pour JMerise.",
+          "Error while exporting for JMerise.",
+        ),
+        true,
+      );
+    }
+  }, [project, mld, showToast, tr]);
+
+  const handleGlobalUndo = useCallback(() => {
+    const activeEl = document.activeElement;
+    if (
+      activeEl instanceof HTMLElement &&
+      (activeEl.tagName === "INPUT" ||
+        activeEl.tagName === "TEXTAREA" ||
+        activeEl.isContentEditable)
+    ) {
+      document.execCommand?.("undo");
+      return;
+    }
+    if (useProjectStore.getState().past.length === 0) return;
+    undo();
+    showToast(tr("Action annulée", "Undone"));
+  }, [undo, showToast, tr]);
+
+  const handleGlobalRedo = useCallback(() => {
+    const activeEl = document.activeElement;
+    if (
+      activeEl instanceof HTMLElement &&
+      (activeEl.tagName === "INPUT" ||
+        activeEl.tagName === "TEXTAREA" ||
+        activeEl.isContentEditable)
+    ) {
+      document.execCommand?.("redo");
+      return;
+    }
+    if (useProjectStore.getState().future.length === 0) return;
+    redo();
+    showToast(tr("Action rétablie", "Redone"));
+  }, [redo, showToast, tr]);
+
+  // Global keyboard shortcuts (Cmd/Ctrl+, Settings; Ctrl+Z / Cmd+Z Undo/Redo across MCD/MLD/SQL; file shortcuts on Web/Windows)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
@@ -332,6 +389,32 @@ export default function App() {
       if (key === ",") {
         event.preventDefault();
         setSettingsOpen(true);
+        return;
+      }
+
+      const target = event.target;
+      const isEditingText =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if (!isEditingText && key === "z") {
+        // On macOS desktop, Cmd+Z is handled by the native menu; Ctrl+Z is always handled here
+        if (usesNativeMacMenu && event.metaKey && !event.ctrlKey) return;
+        event.preventDefault();
+        if (event.shiftKey) {
+          handleGlobalRedo();
+        } else {
+          handleGlobalUndo();
+        }
+        return;
+      }
+
+      if (!isEditingText && key === "y") {
+        event.preventDefault();
+        handleGlobalRedo();
         return;
       }
 
@@ -350,7 +433,15 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [usesNativeMacMenu, setSettingsOpen, handleSave, handleOpenFile, createNewTab]);
+  }, [
+    usesNativeMacMenu,
+    setSettingsOpen,
+    handleGlobalUndo,
+    handleGlobalRedo,
+    handleSave,
+    handleOpenFile,
+    createNewTab,
+  ]);
 
   // Connexion aux actions de la barre de menus système macOS (Tauri)
   const menuHandlersRef = useRef<(action: NativeMenuAction) => void>(() => {});
@@ -389,6 +480,15 @@ export default function App() {
           break;
         case "export-sql":
           void handleExportSql();
+          break;
+        case "export-jmerise":
+          void handleExportJmerise();
+          break;
+        case "edit-undo":
+          handleGlobalUndo();
+          break;
+        case "edit-redo":
+          handleGlobalRedo();
           break;
         case "view-mcd":
           setShowWelcome(false);
@@ -611,6 +711,7 @@ export default function App() {
                 onExportPng={() => void handleExportPng()}
                 onExportPdf={() => void handleExportPdf()}
                 onExportSql={() => void handleExportSql()}
+                onExportJmerise={() => void handleExportJmerise()}
                 onSaveAs={() => void handleSave(true)}
               />
 

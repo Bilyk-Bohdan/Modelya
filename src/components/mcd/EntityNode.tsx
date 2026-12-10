@@ -32,6 +32,7 @@ export interface EntityNodeData extends Record<string, unknown> {
   errorCount: number;
   warningCount: number;
   isWeakEntity: boolean;
+  isLinkSource?: boolean;
 }
 
 export type EntityFlowNode = Node<EntityNodeData, "mcdEntity">;
@@ -50,7 +51,7 @@ type EntityMenuPanel = "none" | "attribute" | "link" | "color";
 
 function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
   const { tr } = useT();
-  const { entity, errorCount, warningCount, isWeakEntity } = data;
+  const { entity, errorCount, warningCount, isWeakEntity, isLinkSource } = data;
   const [openPanel, setOpenPanel] = useState<EntityMenuPanel>("none");
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(entity.name);
@@ -261,9 +262,11 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
 
       <div
         className={`group min-w-[200px] max-w-[270px] overflow-hidden rounded-xl border bg-elevated shadow-float transition-shadow ${
-          selected
-            ? "border-merise-entity ring-2 ring-merise-entity/30"
-            : "border-border hover:border-border-strong"
+          isLinkSource
+            ? "border-merise-association ring-2 ring-merise-association/50"
+            : selected
+              ? "border-merise-entity ring-2 ring-merise-entity/30"
+              : "border-border hover:border-border-strong"
         }`}
       >
         {/* En-tête Entité */}

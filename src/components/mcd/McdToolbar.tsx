@@ -1,23 +1,29 @@
+import { useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
   CircleDot,
   GitBranch,
   Layers,
   LayoutGrid,
+  Link2,
   PlusSquare,
   Redo2,
   Search,
   ShieldAlert,
   Undo2,
 } from "lucide-react";
+import type { LogicalConstraintOperator } from "@/core";
 import { useT } from "@/lib/i18n";
 import type { EdgeRoutingStyle } from "@/store/uiStore";
 
 interface McdToolbarProps {
   edgeRoutingStyle: EdgeRoutingStyle;
+  linkModeActive: boolean;
   onChangeEdgeRoutingStyle: (routing: EdgeRoutingStyle) => void;
+  onToggleLinkMode: () => void;
   onAddEntity: () => void;
   onAddAssociation: () => void;
-  onAddConstraint: () => void;
+  onAddConstraint: (operator: LogicalConstraintOperator) => void;
   onAddInheritance: () => void;
   onAddGroup: () => void;
   onAutoLayout: () => void;
@@ -30,7 +36,9 @@ interface McdToolbarProps {
 
 export function McdToolbar({
   edgeRoutingStyle,
+  linkModeActive,
   onChangeEdgeRoutingStyle,
+  onToggleLinkMode,
   onAddEntity,
   onAddAssociation,
   onAddConstraint,
@@ -44,6 +52,68 @@ export function McdToolbar({
   canRedo,
 }: McdToolbarProps) {
   const { tr } = useT();
+  const [connectorsOpen, setConnectorsOpen] = useState(false);
+  const connectorsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!connectorsOpen) return;
+    const onOutside = (event: MouseEvent) => {
+      if (
+        connectorsRef.current &&
+        !connectorsRef.current.contains(event.target as Node)
+      ) {
+        setConnectorsOpen(false);
+      }
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setConnectorsOpen(false);
+    };
+    window.addEventListener("mousedown", onOutside);
+    window.addEventListener("keydown", onEscape);
+    return () => {
+      window.removeEventListener("mousedown", onOutside);
+      window.removeEventListener("keydown", onEscape);
+    };
+  }, [connectorsOpen]);
+
+  const connectorOptions: Array<{
+    operator: LogicalConstraintOperator;
+    badge: string;
+    title: string;
+    desc: string;
+  }> = [
+    {
+      operator: "XOR",
+      badge: "XOR",
+      title: tr("OU exclusif", "Exclusive OR"),
+      desc: tr("Exactement une association active", "Exactly one association active"),
+    },
+    {
+      operator: "OR",
+      badge: "OR",
+      title: tr("OU inclusif (Totalité)", "Inclusive OR (Totality)"),
+      desc: tr("Au moins une association active", "At least one association active"),
+    },
+    {
+      operator: "AND",
+      badge: "AND",
+      title: tr("ET simultané", "Simultaneous AND"),
+      desc: tr("Toutes actives ensemble (tout ou rien)", "All active together (all or none)"),
+    },
+    {
+      operator: "EXCLUSION",
+      badge: "EXCL",
+      title: tr("Exclusion mutuelle", "Mutual exclusion"),
+      desc: tr("Au plus une association active", "At most one association active"),
+    },
+    {
+      operator: "INCLUSION",
+      badge: "⇒",
+      title: tr("Inclusion (Implication)", "Inclusion (Implication)"),
+      desc: tr("L'association source implique la cible", "Source association implies target"),
+    },
+  ];
+
   return (
     <div
       role="toolbar"
@@ -70,6 +140,24 @@ export function McdToolbar({
 
       <button
         type="button"
+        onClick={onToggleLinkMode}
+        aria-pressed={linkModeActive}
+        title={tr(
+          "Relier deux entités en 2 clics (raccourci L)",
+          "Link two entities in 2 clicks (shortcut L)",
+        )}
+        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+          linkModeActive
+            ? "border border-merise-association/50 bg-merise-association/15 text-merise-association shadow-surface"
+            : "text-foreground hover:bg-hover"
+        }`}
+      >
+        <Link2 className="h-3.5 w-3.5 text-merise-association" />
+        {tr("Relier", "Link")}
+      </button>
+
+      <button
+        type="button"
         onClick={onAddInheritance}
         className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
       >
@@ -77,18 +165,64 @@ export function McdToolbar({
         {tr("Héritage", "Inheritance")}
       </button>
 
-      <button
-        type="button"
-        onClick={onAddConstraint}
-        title={tr(
-          "Ajouter une contrainte logique inter-associations (XOR, OR, AND, Exclusion, Inclusion)",
-          "Add a logical inter-association constraint (XOR, OR, AND, Exclusion, Inclusion)",
+      {/* Menu déroulant Connecteurs logiques */}
+      <div ref={connectorsRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setConnectorsOpen((prev) => !prev)}
+          aria-haspopup="menu"
+          aria-expanded={connectorsOpen}
+          title={tr(
+            "Ajouter un connecteur logique inter-associations (XOR, OR, AND, EXCL, ⇒)",
+            "Add a logical inter-association connector (XOR, OR, AND, EXCL, ⇒)",
+          )}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+            connectorsOpen
+              ? "bg-active text-foreground"
+              : "text-foreground hover:bg-hover"
+          }`}
+        >
+          <ShieldAlert className="h-3.5 w-3.5 text-merise-error" />
+          <span>{tr("Connecteurs logiques", "Logical connectors")}</span>
+          <ChevronDown className="h-3 w-3 text-muted" />
+        </button>
+
+        {connectorsOpen && (
+          <div
+            role="menu"
+            aria-label={tr(
+              "Choisir un connecteur logique",
+              "Choose a logical connector",
+            )}
+            className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-xl border border-border bg-elevated p-1 shadow-float"
+          >
+            {connectorOptions.map((item) => (
+              <button
+                key={item.operator}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setConnectorsOpen(false);
+                  onAddConstraint(item.operator);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-hover"
+              >
+                <span className="inline-flex w-11 shrink-0 items-center justify-center rounded-full border border-dashed border-merise-error/65 bg-surface px-1.5 py-0.5 font-mono text-[10px] font-bold text-merise-error">
+                  {item.badge}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-foreground">
+                    {item.title}
+                  </div>
+                  <div className="truncate text-[10px] text-muted">
+                    {item.desc}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
         )}
-        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <ShieldAlert className="h-3.5 w-3.5 text-merise-error" />
-        {tr("Logique", "Logic")}
-      </button>
+      </div>
 
       <button
         type="button"
@@ -175,8 +309,8 @@ export function McdToolbar({
         type="button"
         onClick={onAutoLayout}
         title={tr(
-          "Réorganiser automatiquement le schéma",
-          "Automatically arrange the diagram",
+          "Réorganiser intelligemment le schéma par connexions",
+          "Intelligently arrange the diagram by connections",
         )}
         className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-secondary transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
       >
@@ -187,7 +321,10 @@ export function McdToolbar({
       <button
         type="button"
         onClick={onOpenSearch}
-        title={tr("Recherche rapide (⌘K / Ctrl+K)", "Quick search (⌘K / Ctrl+K)")}
+        title={tr(
+          "Recherche rapide (⌘K / Ctrl+K)",
+          "Quick search (⌘K / Ctrl+K)",
+        )}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle px-2 py-1 text-xs text-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Search className="h-3 w-3" />

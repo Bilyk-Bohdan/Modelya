@@ -10,10 +10,10 @@ interface EdgeHandlesProps {
 }
 
 const HORIZONTAL_BASE =
-  "!h-3 !w-14 !rounded-full !border-0 !bg-transparent after:pointer-events-none after:content-[''] after:absolute after:inset-x-2 after:top-1/2 after:-translate-y-1/2 after:h-[3px] after:rounded-full after:opacity-0 after:transition-opacity";
+  "!h-4 !w-16 !rounded-full !border-0 !bg-transparent !cursor-crosshair after:pointer-events-none after:content-[''] after:absolute after:inset-x-3 after:top-1/2 after:-translate-y-1/2 after:h-[4px] after:rounded-full after:opacity-0 after:transition-opacity";
 
 const VERTICAL_BASE =
-  "!w-3 !h-12 !rounded-full !border-0 !bg-transparent after:pointer-events-none after:content-[''] after:absolute after:inset-y-2 after:left-1/2 after:-translate-x-1/2 after:w-[3px] after:rounded-full after:opacity-0 after:transition-opacity";
+  "!w-4 !h-14 !rounded-full !border-0 !bg-transparent !cursor-crosshair after:pointer-events-none after:content-[''] after:absolute after:inset-y-3 after:left-1/2 after:-translate-x-1/2 after:w-[4px] after:rounded-full after:opacity-0 after:transition-opacity";
 
 const READONLY_HANDLE =
   "!h-1 !w-1 !border-0 !bg-transparent !opacity-0 !pointer-events-none";
@@ -23,7 +23,9 @@ export function EdgeHandles({
   accentClass = "after:bg-accent",
   interactive = true,
 }: EdgeHandlesProps) {
-  const hoverClass = interactive ? `hover:after:opacity-90 ${accentClass}` : "";
+  const hoverClass = interactive
+    ? `group-hover:after:opacity-55 hover:after:!opacity-100 ${accentClass}`
+    : "";
 
   return (
     <>

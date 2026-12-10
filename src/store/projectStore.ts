@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getStoredDefaultSqlDialect } from "@/store/uiStore";
 import {
+  applyMldTextToMcd,
   computeAssociationAutoPosition,
   computeMcdAutoLayout,
   computeMldAutoLayout,
@@ -9,6 +10,7 @@ import {
   deserializeProject,
   serializeProject,
   transformMcdToMld,
+  type ApplyMldTextResult,
   type Cardinality,
   type LogicalConstraintOperator,
   type McdAssociation,
@@ -305,6 +307,7 @@ interface ProjectState {
   ) => void;
   connectCanvasNodes: (sourceNodeId: string, targetNodeId: string) => void;
   autoLayoutMcd: () => void;
+  applyMldRelationalText: (text: string) => ApplyMldTextResult;
 }
 
 function syncActiveTabSlice(
@@ -1765,6 +1768,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set((state) =>
       commitMcdMutation(state, (mcd) => computeMcdAutoLayout(mcd)),
     ),
+
+  applyMldRelationalText: (text) => {
+    const state = get();
+    const result = applyMldTextToMcd(text, state.project.mcd);
+    if (!result.ok) {
+      return result;
+    }
+    set((current) =>
+      commitMcdMutation(current, () => result.mcd, { nextSelection: null }),
+    );
+    return result;
+  },
 }));
 
 // Debounced local autosave whenever open tabs or active tab changes

@@ -108,6 +108,7 @@ export function SettingsModal({
   const localeOptions: Array<{ id: Locale; label: string }> = [
     { id: "fr", label: "Français" },
     { id: "en", label: "English" },
+    { id: "uk", label: "Українська" },
   ];
 
   const handleToggleFullscreen = async () => {
@@ -130,7 +131,7 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-elevated shadow-float">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-elevated shadow-float">
         {/* En-tête */}
         <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
           <div className="flex items-center gap-2">

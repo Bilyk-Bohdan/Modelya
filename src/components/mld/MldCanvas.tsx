@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -16,13 +16,17 @@ import {
 } from "@xyflow/react";
 import {
   computeDistributedBorderOffsets,
+  computeMagneticAlignment,
   resolveNonOverlappingPosition,
+  type AlignmentCandidate,
+  type AlignmentGuide,
   type EdgeAnchorInput,
   type HandleSide,
   type MldModel,
   type NodeRect,
   type Position,
 } from "@/core";
+import { AlignmentGuidesOverlay } from "@/components/canvas/AlignmentGuidesOverlay";
 import { useT } from "@/lib/i18n";
 import type { ResolvedTheme } from "@/lib/theme";
 import { useProjectStore } from "@/store/projectStore";
@@ -85,6 +89,32 @@ function MldCanvasInner({
   const { edgeRoutingStyle, setEdgeRoutingStyle } = useUiStore();
   const { getNodes, setCenter, fitView } = useReactFlow();
   const [displayMode, setDisplayMode] = useState<MldDisplayMode>("split");
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+  const alignModifierRef = useRef(false);
+
+  useEffect(() => {
+    const syncModifier = (event: KeyboardEvent | PointerEvent) => {
+      const next = event.metaKey || event.ctrlKey;
+      alignModifierRef.current = next;
+      if (!next) {
+        setAlignmentGuides((prev) => (prev.length > 0 ? [] : prev));
+      }
+    };
+    const clearModifier = () => {
+      alignModifierRef.current = false;
+      setAlignmentGuides([]);
+    };
+    window.addEventListener("keydown", syncModifier);
+    window.addEventListener("keyup", syncModifier);
+    window.addEventListener("pointermove", syncModifier);
+    window.addEventListener("blur", clearModifier);
+    return () => {
+      window.removeEventListener("keydown", syncModifier);
+      window.removeEventListener("keyup", syncModifier);
+      window.removeEventListener("pointermove", syncModifier);
+      window.removeEventListener("blur", clearModifier);
+    };
+  }, []);
 
   const getTableRects = useCallback((): NodeRect[] => {
     return getNodes().map((n) => ({
@@ -230,6 +260,7 @@ function MldCanvasInner({
 
       const rects = getTableRects();
       const rectById = new Map(rects.map((r) => [r.id, r]));
+      let nextGuides: AlignmentGuide[] = [];
 
       for (const change of posChanges) {
         if (!change.position) continue;
@@ -237,17 +268,46 @@ function MldCanvasInner({
         if (!sourceId) continue;
 
         const selfRect = rectById.get(change.id);
+        let targetPos = change.position;
+
+        if (alignModifierRef.current && selfRect) {
+          const connectedIds = new Set<string>();
+          for (const edge of edges) {
+            if (edge.source === change.id) connectedIds.add(edge.target);
+            if (edge.target === change.id) connectedIds.add(edge.source);
+          }
+          const candidates: AlignmentCandidate[] = rects
+            .filter((r) => r.id !== change.id)
+            .map((r) => ({
+              id: r.id,
+              x: r.x,
+              y: r.y,
+              width: r.width,
+              height: r.height,
+              connected: connectedIds.has(r.id),
+            }));
+          const aligned = computeMagneticAlignment({
+            draggedId: change.id,
+            desired: change.position,
+            width: selfRect.width,
+            height: selfRect.height,
+            candidates,
+          });
+          targetPos = aligned.position;
+          nextGuides = aligned.guides;
+        }
+
         const obstacles = rects.filter((r) => r.id !== change.id);
         const safePos = selfRect
           ? resolveNonOverlappingPosition(
-              change.position,
+              targetPos,
               selfRect.width,
               selfRect.height,
               obstacles,
               { x: selfRect.x, y: selfRect.y },
               24,
             )
-          : change.position;
+          : targetPos;
 
         if (selfRect) {
           selfRect.x = safePos.x;
@@ -256,8 +316,12 @@ function MldCanvasInner({
 
         setMldTablePosition(sourceId, safePos);
       }
+
+      setAlignmentGuides((prev) =>
+        prev.length === 0 && nextGuides.length === 0 ? prev : nextGuides,
+      );
     },
-    [getTableRects, tableSourceMap, setMldTablePosition],
+    [getTableRects, tableSourceMap, setMldTablePosition, edges],
   );
 
   const handleNodeClick = useCallback(
@@ -337,6 +401,7 @@ function MldCanvasInner({
               edgeTypes={EDGE_TYPES}
               connectionMode={ConnectionMode.Loose}
               onNodesChange={handleNodesChange}
+              onNodeDragStop={() => setAlignmentGuides([])}
               onNodeClick={handleNodeClick}
               onEdgeClick={handleEdgeClick}
               onPaneClick={() => setSelectedMldTableId(null)}
@@ -353,6 +418,7 @@ function MldCanvasInner({
                 gap={20}
                 size={1.25}
               />
+              <AlignmentGuidesOverlay guides={alignmentGuides} />
               <Controls />
               <MiniMap
                 pannable

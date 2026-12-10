@@ -12,7 +12,7 @@ import {
 export type { ResolvedTheme, ThemePreference };
 
 export type EdgeRoutingStyle = "orthogonal" | "straight";
-export type Locale = "fr" | "en";
+export type Locale = "fr" | "en" | "uk";
 
 export const EDGE_ROUTING_STORAGE_KEY = "modelya-edge-routing";
 export const LOCALE_STORAGE_KEY = "modelya-locale";
@@ -33,7 +33,8 @@ function getStoredLocale(): Locale {
   if (typeof window === "undefined") return "fr";
   try {
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    return stored === "en" ? "en" : "fr";
+    if (stored === "en" || stored === "uk") return stored;
+    return "fr";
   } catch {
     return "fr";
   }

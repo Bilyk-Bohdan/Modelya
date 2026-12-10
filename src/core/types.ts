@@ -85,6 +85,8 @@ export interface McdAssociationLink {
   role?: string;
   /** Marks a weak entity / relative identifier (identifiant relatif, e.g. (1,1) underlined) */
   isRelativeIdentifier?: boolean;
+  /** Optional explicit FK column name preserved from textual MLD editing */
+  fkColumnName?: string;
 }
 
 export interface McdAssociation {

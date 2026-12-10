@@ -15,6 +15,7 @@ interface ExportMenuProps {
   onExportPng: () => void;
   onExportPdf: () => void;
   onExportSql: () => void;
+  onExportJmerise: () => void;
   onSaveAs: () => void;
 }
 
@@ -23,6 +24,7 @@ export function ExportMenu({
   onExportPng,
   onExportPdf,
   onExportSql,
+  onExportJmerise,
   onSaveAs,
 }: ExportMenuProps) {
   const { tr } = useT();
@@ -139,6 +141,23 @@ export function ExportMenu({
               </div>
               <div className="text-[10px] text-muted">
                 {tr("Dialecte actif", "Active dialect")}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => run(onExportJmerise)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-foreground hover:bg-hover"
+          >
+            <FileCode2 className="h-3.5 w-3.5 text-merise-pk" />
+            <div>
+              <div className="font-medium">
+                {tr("Export pour JMerise (.sql)", "Export for JMerise (.sql)")}
+              </div>
+              <div className="text-[10px] text-muted">
+                {tr("Import MySQL JMerise", "JMerise MySQL import")}
               </div>
             </div>
           </button>

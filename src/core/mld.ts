@@ -599,7 +599,10 @@ export function transformMcdToMld(
           onUpdate: relOverride?.onUpdate ?? options.defaultOnUpdate,
           convention: options.fkNamingConvention,
           snakeCase,
-          explicitFkColumnName: relOverride?.fkColumnName,
+          explicitFkColumnName:
+            relOverride?.fkColumnName ??
+            rel.ownerLink.fkColumnName ??
+            rel.weakLink.fkColumnName,
         });
         recordAssocFk(rel.assoc.id, weakTable.id, fkCols);
 
@@ -672,6 +675,7 @@ export function transformMcdToMld(
             onUpdate: relOverride?.onUpdate ?? options.defaultOnUpdate,
             convention: options.fkNamingConvention,
             snakeCase,
+            explicitFkColumnName: link.fkColumnName,
           });
         }
       }
@@ -715,7 +719,10 @@ export function transformMcdToMld(
             onUpdate: relOverride?.onUpdate ?? options.defaultOnUpdate,
             convention: options.fkNamingConvention,
             snakeCase,
-            explicitFkColumnName: relOverride?.fkColumnName,
+            explicitFkColumnName:
+              relOverride?.fkColumnName ??
+              targetLink.fkColumnName ??
+              fkHolderLink.fkColumnName,
           });
           recordAssocFk(assoc.id, holderTable.id, fkCols);
 
@@ -776,7 +783,10 @@ export function transformMcdToMld(
           onUpdate: relOverride?.onUpdate ?? options.defaultOnUpdate,
           convention: options.fkNamingConvention,
           snakeCase,
-          explicitFkColumnName: relOverride?.fkColumnName,
+          explicitFkColumnName:
+            relOverride?.fkColumnName ??
+            targetLink.fkColumnName ??
+            holderLink.fkColumnName,
         });
         recordAssocFk(assoc.id, holderTable.id, fkCols);
 

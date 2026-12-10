@@ -19,12 +19,15 @@ jobs:
           - platform: macos-latest
             target: aarch64-apple-darwin
             args: "--target aarch64-apple-darwin"
+            portable_name: "macos-aarch64-portable"
           - platform: macos-latest
             target: x86_64-apple-darwin
             args: "--target x86_64-apple-darwin"
+            portable_name: "macos-x64-portable"
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: "--target x86_64-pc-windows-msvc"
+            portable_name: "windows-x64-portable"
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -72,19 +75,86 @@ jobs:
           releaseBody: |
             ## Modelya v__VERSION__
 
-            Installateurs desktop pour **macOS** (`.dmg` Apple Silicon & Intel) et **Windows** (`.exe` / `.msi` 64 bits).
+            Installateurs desktop et **archives portables sans installation** (`.zip`) pour **macOS** (Apple Silicon & Intel) et **Windows** (64 bits).
+
+            ### Téléchargements disponibles
+            - **Sans installation (Portable `.zip`)** :
+              - **Windows 64 bits** : `Modelya___VERSION___windows-x64-portable.zip` (décompresser et lancer `Modelya.exe` directement)
+              - **macOS Apple Silicon (M1–M4)** : `Modelya___VERSION___macos-aarch64-portable.zip` (décompresser et lancer `Modelya.app`)
+              - **macOS Intel** : `Modelya___VERSION___macos-x64-portable.zip` (décompresser et lancer `Modelya.app`)
+            - **Installateurs classiques** :
+              - **macOS** : `.dmg` (Apple Silicon `aarch64` & Intel `x64`)
+              - **Windows** : `.exe` (NSIS) & `.msi`
 
             ### Nouveautés principales (v__VERSION__)
-            - **Connecteurs logiques inter-associations** (`XOR`, `OR`, `AND`, `EXCL`, `⇒`) avec validation en direct, export SVG/PNG/PDF et traduction automatique en contraintes SQL `CHECK (...)`.
-            - **MLD en notation relationnelle textuelle** (`clients (id, nom, email)` / `commandes (id, date_commande, #id_client)`) généré automatiquement en temps réel avec modes **Mixte / Schéma / Texte** et copie en un clic.
-            - **Ergonomie MCD** : zones visuelles redimensionnables avec déplacement groupé, palette 6 couleurs pour entités et zones, édition inline au double-clic, menu contextuel clic droit et duplication `⌘D`/`Ctrl+D`.
-            - **Export PDF direct (`.pdf` A4)** généré en un clic sans fenêtre popup.
-            - **Menu Paramètres** (`⌘,`/`Ctrl+,`) : thème Clair/Sombre/Système, **interface bilingue Français / Anglais**, mode plein écran, dialecte SQL par défaut et **vérificateur de mises à jour intégré**.
-            - **Intégration macOS native** : barre de menus système (`Modelya`, `Fichier`, `Édition`, `Affichage`, `Fenêtre`) + ouverture directe des fichiers `.modelya` au double-clic (macOS & Windows).
+            - **Alignement magnétique `⌘` / `Ctrl`** : maintenez `⌘` (macOS) ou `Ctrl` (Windows) en déplaçant une entité, association ou table pour aligner automatiquement les traits droits avec des guides visuels.
+            - **MLD textuel éditable bidirectionnel** : écrivez ou modifiez directement vos tables en notation relationnelle (`clients (id_client, nom, email)`, `commandes (id_commande, date_commande, #id_client)`) pour synchroniser automatiquement le MCD, le schéma MLD et le SQL.
+            - **Liaison rapide & cardinalités cliquables** : mode **Relier** en 2 clics (raccourci `L`), poignées visibles au survol et édition des cardinalités directement en cliquant dessus sur le canvas.
+            - **Auto-layout intelligent** : réorganisation par composantes connexes, minimisation des croisements, espacement adaptatif selon la taille des entités/tables et ajustement automatique des zones visuelles.
+            - **Menu `Connecteurs logiques ▾`** : création directe de `XOR`, `OR`, `AND`, `EXCL`, `⇒` depuis la barre MCD.
+            - **Ajout rapide d'attributs** : bouton `+ Ajouter un attribut` en bas de liste avec focus et défilement automatiques.
+            - **`Ctrl+Z` / `⌘Z` global** : annuler et rétablir fonctionnent dans toutes les vues (MCD, MLD, SQL) + menu natif macOS.
+            - **Langue ukrainienne (`Українська`)** : interface, diagnostics Merise et parseur MLD traduits en Français, Anglais et Ukrainien.
+            - **Export pour JMerise (`.sql`)** : génère un script MySQL directement compatible avec *Modélisation → MCD à partir d'un script MySQL* dans JMerise.
 
             > **Note (builds non signés)** :
-            > - **macOS** : si Gatekeeper bloque l'ouverture, faites un clic droit sur `Modelya.app` → *Ouvrir*, ou lancez `xattr -cr /Applications/Modelya.app`.
+            > - **macOS** : si Gatekeeper bloque l'ouverture, faites un clic droit sur `Modelya.app` → *Ouvrir*, ou lancez `xattr -cr /chemin/vers/Modelya.app`.
             > - **Windows** : si SmartScreen affiche un avertissement, cliquez sur *Informations complémentaires* → *Exécuter quand même*.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Package and upload portable archive (macOS)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          APP_PATH="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Modelya.app"
+          ARCHIVE="Modelya_${VERSION}_${{ matrix.portable_name }}.zip"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Modelya.app not found at $APP_PATH"
+            ls -la "src-tauri/target/${{ matrix.target }}/release/bundle/macos" || true
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE"
+          gh release upload "v${VERSION}" "$ARCHIVE" --clobber --repo "${{ github.repository }}"
+
+      - name: Package and upload portable archive (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (node -p "require('./package.json').version").Trim()
+          $releaseDir = "src-tauri/target/${{ matrix.target }}/release"
+          $exePath = Join-Path $releaseDir "modelya.exe"
+          if (-not (Test-Path $exePath)) {
+            $exePath = Join-Path $releaseDir "Modelya.exe"
+          }
+          if (-not (Test-Path $exePath)) {
+            Write-Error "Compiled executable not found in $releaseDir"
+            Get-ChildItem $releaseDir
+            exit 1
+          }
+          $stageDir = "Modelya_${version}_${{ matrix.portable_name }}"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item $exePath (Join-Path $stageDir "Modelya.exe")
+          $webviewDll = Join-Path $releaseDir "WebView2Loader.dll"
+          if (Test-Path $webviewDll) {
+            Copy-Item $webviewDll $stageDir
+          }
+          @(
+            "Modelya v$version - Version Portable (Windows 64 bits)"
+            ""
+            "Utilisation sans installation :"
+            "1. Decompressez l'ensemble du dossier sur votre ordinateur ou une cle USB."
+            "2. Double-cliquez sur Modelya.exe pour lancer l'application directement."
+            ""
+            "Note Windows SmartScreen (application open-source non signee) :"
+            "Si Windows affiche un avertissement, cliquez sur 'Informations complementaires' puis 'Executer quand meme'."
+          ) | Set-Content -Path (Join-Path $stageDir "LISEZ-MOI.txt") -Encoding UTF8
+          $archive = "${stageDir}.zip"
+          Compress-Archive -Path $stageDir -DestinationPath $archive -Force
+          gh release upload "v$version" $archive --clobber --repo "${{ github.repository }}"

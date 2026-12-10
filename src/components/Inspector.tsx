@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -101,6 +101,7 @@ interface AttributeEditorRowProps {
   index: number;
   total: number;
   allowPrimaryKey: boolean;
+  autoFocusName?: boolean;
   onChange: (patch: Partial<Omit<McdAttribute, "id">>) => void;
   onDelete: () => void;
   onMove: (direction: "up" | "down") => void;
@@ -111,11 +112,23 @@ function AttributeEditorRow({
   index,
   total,
   allowPrimaryKey,
+  autoFocusName = false,
   onChange,
   onDelete,
   onMove,
 }: AttributeEditorRowProps) {
   const { tr } = useT();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!autoFocusName || !nameInputRef.current) return;
+    nameInputRef.current.focus();
+    nameInputRef.current.select();
+    nameInputRef.current.scrollIntoView?.({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }, [autoFocusName]);
   const needsLength =
     attr.type === "VARCHAR" || attr.type === "CHAR" || attr.type === "DECIMAL";
   const needsScale = attr.type === "DECIMAL";
@@ -127,6 +140,7 @@ function AttributeEditorRow({
     <div className="space-y-1.5 rounded-lg border border-border-subtle bg-subtle p-2">
       <div className="flex items-center gap-1">
         <input
+          ref={nameInputRef}
           type="text"
           aria-label={`Nom de l'attribut ${attr.name}`}
           value={attr.name}
@@ -361,6 +375,22 @@ export function Inspector({
   } = useProjectStore();
 
   const [linkTargetEntityId, setLinkTargetEntityId] = useState("");
+  const [focusLastAttrTarget, setFocusLastAttrTarget] = useState<{
+    ownerKey: string;
+    expectedCount: number;
+  } | null>(null);
+
+  const handleAddAttribute = (
+    ownerKind: "entity" | "association",
+    ownerId: string,
+    currentCount: number,
+  ) => {
+    addAttribute(ownerKind, ownerId);
+    setFocusLastAttrTarget({
+      ownerKey: `${ownerKind}:${ownerId}`,
+      expectedCount: currentCount + 1,
+    });
+  };
 
   const selectedEntity =
     selection?.kind === "entity"
@@ -549,17 +579,23 @@ export function Inspector({
 
             {/* Attributs */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="sticky top-0 z-10 -mx-1 flex items-center justify-between bg-surface/95 px-1 py-1 backdrop-blur-sm">
                 <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-                  Attributs ({selectedEntity.attributes.length})
+                  {tr("Attributs", "Attributes")} ({selectedEntity.attributes.length})
                 </h3>
                 <button
                   type="button"
-                  onClick={() => addAttribute("entity", selectedEntity.id)}
+                  onClick={() =>
+                    handleAddAttribute(
+                      "entity",
+                      selectedEntity.id,
+                      selectedEntity.attributes.length,
+                    )
+                  }
                   className="inline-flex items-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground hover:bg-hover"
                 >
                   <Plus className="h-3 w-3 text-accent" />
-                  Attribut
+                  {tr("Attribut", "Attribute")}
                 </button>
               </div>
 
@@ -571,6 +607,13 @@ export function Inspector({
                     index={idx}
                     total={selectedEntity.attributes.length}
                     allowPrimaryKey
+                    autoFocusName={
+                      focusLastAttrTarget?.ownerKey ===
+                        `entity:${selectedEntity.id}` &&
+                      focusLastAttrTarget.expectedCount ===
+                        selectedEntity.attributes.length &&
+                      idx === selectedEntity.attributes.length - 1
+                    }
                     onChange={(patch) =>
                       updateAttribute("entity", selectedEntity.id, attr.id, patch)
                     }
@@ -583,6 +626,21 @@ export function Inspector({
                   />
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleAddAttribute(
+                    "entity",
+                    selectedEntity.id,
+                    selectedEntity.attributes.length,
+                  )
+                }
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-subtle/60 px-3 py-2 text-xs font-medium text-secondary transition-colors hover:border-accent-border hover:bg-hover hover:text-foreground"
+              >
+                <Plus className="h-3.5 w-3.5 text-accent" />
+                {tr("Ajouter un attribut", "Add attribute")}
+              </button>
             </div>
           </div>
         ) : /* === ÉDITION D'ASSOCIATION === */
@@ -852,25 +910,33 @@ export function Inspector({
 
             {/* Propriétés portées par l'association */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="sticky top-0 z-10 -mx-1 flex items-center justify-between bg-surface/95 px-1 py-1 backdrop-blur-sm">
                 <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-                  Attributs portés ({selectedAssociation.attributes.length})
+                  {tr("Attributs portés", "Carried attributes")} (
+                  {selectedAssociation.attributes.length})
                 </h3>
                 <button
                   type="button"
                   onClick={() =>
-                    addAttribute("association", selectedAssociation.id)
+                    handleAddAttribute(
+                      "association",
+                      selectedAssociation.id,
+                      selectedAssociation.attributes.length,
+                    )
                   }
                   className="inline-flex items-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground hover:bg-hover"
                 >
                   <Plus className="h-3 w-3 text-accent" />
-                  Attribut
+                  {tr("Attribut", "Attribute")}
                 </button>
               </div>
 
               {selectedAssociation.attributes.length === 0 ? (
                 <p className="text-[11px] text-muted">
-                  Utile pour les associations N-N ou n-aires (ex. quantité, date).
+                  {tr(
+                    "Utile pour les associations N-N ou n-aires (ex. quantité, date).",
+                    "Useful for N-N or n-ary associations (e.g. quantity, date).",
+                  )}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -881,6 +947,13 @@ export function Inspector({
                       index={idx}
                       total={selectedAssociation.attributes.length}
                       allowPrimaryKey={false}
+                      autoFocusName={
+                        focusLastAttrTarget?.ownerKey ===
+                          `association:${selectedAssociation.id}` &&
+                        focusLastAttrTarget.expectedCount ===
+                          selectedAssociation.attributes.length &&
+                        idx === selectedAssociation.attributes.length - 1
+                      }
                       onChange={(patch) =>
                         updateAttribute(
                           "association",
@@ -908,6 +981,21 @@ export function Inspector({
                   ))}
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleAddAttribute(
+                    "association",
+                    selectedAssociation.id,
+                    selectedAssociation.attributes.length,
+                  )
+                }
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-subtle/60 px-3 py-2 text-xs font-medium text-secondary transition-colors hover:border-accent-border hover:bg-hover hover:text-foreground"
+              >
+                <Plus className="h-3.5 w-3.5 text-accent" />
+                {tr("Ajouter un attribut", "Add attribute")}
+              </button>
             </div>
           </div>
         ) : /* === ÉDITION D'HÉRITAGE === */

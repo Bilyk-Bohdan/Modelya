@@ -242,6 +242,9 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     expect(
       screen.getByRole("menuitem", { name: /Script SQL \(\.sql\)/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /Export pour JMerise/i }),
+    ).toBeInTheDocument();
   });
 
   it("gère la fenêtre Paramètres (thème 3 modes, langue FR/EN, dialecte SQL) et l'inspecteur", () => {
@@ -280,6 +283,13 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByText("Unlimited entities")).toBeInTheDocument();
 
+    // Basculer la langue en Ukrainien -> toute l'interface passe en ukrainien
+    fireEvent.click(screen.getByRole("button", { name: "Українська" }));
+    expect(
+      screen.getByRole("dialog", { name: "Налаштування" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Без ліміту сутностей")).toBeInTheDocument();
+
     // Changer le dialecte SQL par défaut vers MySQL
     fireEvent.click(screen.getByRole("button", { name: "MySQL" }));
     expect(useProjectStore.getState().sqlDialect).toBe("mysql");
@@ -301,11 +311,12 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
   it("permet de créer une contrainte logique, une zone visuelle, de changer la couleur d'une entité et de dupliquer (⌘D)", () => {
     render(<App />);
 
-    // 1. Créer une contrainte logique depuis la barre d'outils
-    fireEvent.click(screen.getByRole("button", { name: "Logique" }));
+    // 1. Créer un connecteur logique OR directement depuis le menu « Connecteurs logiques »
+    fireEvent.click(
+      screen.getByRole("button", { name: /Connecteurs logiques/i }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /OU inclusif/i }));
     expect(screen.getByText("Contrainte logique")).toBeInTheDocument();
-    const orButtons = screen.getAllByRole("button", { name: "OR" });
-    fireEvent.click(orButtons[orButtons.length - 1]);
     expect(
       useProjectStore.getState().project.mcd.constraints?.[0].operator,
     ).toBe("OR");
@@ -328,6 +339,92 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     fireEvent.keyDown(window, { key: "d", metaKey: true });
     expect(useProjectStore.getState().project.mcd.entities.length).toBe(
       beforeCount + 2,
+    );
+  });
+
+  it("permet d'ajouter un attribut via le bouton en bas de la barre latérale droite avec auto-focus", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Entité" }));
+    const addBottomBtn = screen.getByRole("button", {
+      name: "Ajouter un attribut",
+    });
+    expect(addBottomBtn).toBeInTheDocument();
+
+    fireEvent.click(addBottomBtn);
+    const newAttrInput = screen.getByLabelText("Nom de l'attribut attribut2");
+    expect(newAttrInput).toBeInTheDocument();
+    expect(document.activeElement).toBe(newAttrInput);
+  });
+
+  it("permet d'écrire du MLD en texte et met à jour le MCD, le MLD et le SQL", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "MLD" }));
+    fireEvent.click(screen.getByRole("button", { name: "Écrire / Modifier" }));
+
+    const textarea = screen.getByLabelText("Éditeur MLD textuel");
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          "clients (id_client, nom, email)\ncommandes (id_commande, date_commande, #id_client)",
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Appliquer au modèle" }),
+    );
+
+    const relationalText = screen.getByTestId("mld-relational-text").textContent;
+    expect(relationalText).toContain("clients (id_client, nom, email)");
+    expect(relationalText).toContain(
+      "commandes (id_commande, date_commande, #id_client)",
+    );
+
+    // Vérifier aussi la synchronisation SQL
+    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    const sqlOutput = screen.getByTestId("sql-output").textContent;
+    expect(sqlOutput).toContain("CREATE TABLE clients");
+    expect(sqlOutput).toContain(
+      "FOREIGN KEY (id_client) REFERENCES clients (id_client)",
+    );
+  });
+
+  it("permet d'activer le mode Relier en 2 clics depuis la barre MCD (et de l'annuler avec Échap)", () => {
+    render(<App />);
+
+    const linkBtn = screen.getByRole("button", { name: "Relier" });
+    expect(linkBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(linkBtn);
+    expect(linkBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByText(/Mode Relier : cliquez sur la 1ʳᵉ entité/i),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(linkBtn).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("gère Ctrl+Z (Annuler) et Ctrl+Y / Ctrl+Shift+Z (Rétablir) sur MCD et MLD", () => {
+    render(<App />);
+
+    const initialCount = useProjectStore.getState().project.mcd.entities.length;
+    fireEvent.click(screen.getByRole("button", { name: "Entité" }));
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(
+      initialCount + 1,
+    );
+
+    // Basculer sur l'onglet MLD puis faire Ctrl+Z -> doit quand même annuler la création
+    fireEvent.click(screen.getByRole("button", { name: "MLD" }));
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(
+      initialCount,
+    );
+
+    // Ctrl+Y rétablit l'entité
+    fireEvent.keyDown(window, { key: "y", ctrlKey: true });
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(
+      initialCount + 1,
     );
   });
 
