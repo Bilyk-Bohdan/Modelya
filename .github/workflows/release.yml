@@ -74,12 +74,13 @@ jobs:
 
             Installateurs desktop pour **macOS** (`.dmg` Apple Silicon & Intel) et **Windows** (`.exe` / `.msi` 64 bits).
 
-            ### Nouveautés principales
-            - Éditeur visuel **MCD** sans limite d'entités (entités, associations binaires / n-aires / réflexives, identifiants relatifs, héritages `X`/`T`/`XT`, suivi automatique des associations, anti-chevauchement, menu contextuel au clic, recherche rapide `⌘K`/`Ctrl+K`, undo/redo, auto-layout).
-            - **MLD synchronisé en temps réel** (tables relationnelles, clés étrangères, stratégies d'héritage `Joined` / `Single Table` / `Table per Class`, renommage SQL, index personnalisés).
-            - **Génération SQL multi-dialectes** : PostgreSQL, MySQL et SQLite.
-            - **Format ouvert `.modelya`**, onglets multi-fichiers, autosave local, 3 modèles d'exemple et exports **SVG, PNG (2x), PDF et SQL**.
-            - Thème **Clair / Sombre Graphite / Système** avec synchronisation de la barre de titre native.
+            ### Nouveautés principales (v__VERSION__)
+            - **Connecteurs logiques inter-associations** (`XOR`, `OR`, `AND`, `EXCL`, `⇒`) avec validation en direct, export SVG/PNG/PDF et traduction automatique en contraintes SQL `CHECK (...)`.
+            - **MLD en notation relationnelle textuelle** (`clients (id, nom, email)` / `commandes (id, date_commande, #id_client)`) généré automatiquement en temps réel avec modes **Mixte / Schéma / Texte** et copie en un clic.
+            - **Ergonomie MCD** : zones visuelles redimensionnables avec déplacement groupé, palette 6 couleurs pour entités et zones, édition inline au double-clic, menu contextuel clic droit et duplication `⌘D`/`Ctrl+D`.
+            - **Export PDF direct (`.pdf` A4)** généré en un clic sans fenêtre popup.
+            - **Menu Paramètres** (`⌘,`/`Ctrl+,`) : thème Clair/Sombre/Système, **interface bilingue Français / Anglais**, mode plein écran, dialecte SQL par défaut et **vérificateur de mises à jour intégré**.
+            - **Intégration macOS native** : barre de menus système (`Modelya`, `Fichier`, `Édition`, `Affichage`, `Fenêtre`) + ouverture directe des fichiers `.modelya` au double-clic (macOS & Windows).
 
             > **Note (builds non signés)** :
             > - **macOS** : si Gatekeeper bloque l'ouverture, faites un clic droit sur `Modelya.app` → *Ouvrir*, ou lancez `xattr -cr /Applications/Modelya.app`.

@@ -11,12 +11,20 @@ import {
   CircleDot,
   GitBranch,
   KeyRound,
+  Palette,
   Plus,
   Trash2,
 } from "lucide-react";
 import { EdgeHandles } from "@/components/canvas/EdgeHandles";
-import type { McdAttribute, McdEntity } from "@/core";
+import {
+  MODELYA_PALETTE,
+  resolveSwatchColors,
+  type McdAttribute,
+  type McdEntity,
+} from "@/core";
+import { useT } from "@/lib/i18n";
 import { useProjectStore } from "@/store/projectStore";
+import { useUiStore } from "@/store/uiStore";
 import { QuickAttributeForm } from "./QuickAttributeForm";
 
 export interface EntityNodeData extends Record<string, unknown> {
@@ -38,19 +46,44 @@ function formatAttrType(attr: McdAttribute): string {
   return attr.type;
 }
 
-type EntityMenuPanel = "none" | "attribute" | "link";
+type EntityMenuPanel = "none" | "attribute" | "link" | "color";
 
 function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
+  const { tr } = useT();
   const { entity, errorCount, warningCount, isWeakEntity } = data;
   const [openPanel, setOpenPanel] = useState<EntityMenuPanel>("none");
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(entity.name);
+  const [editingAttrId, setEditingAttrId] = useState<string | null>(null);
+  const [attrDraft, setAttrDraft] = useState("");
 
+  const resolvedTheme = useUiStore((s) => s.resolvedTheme);
   const entities = useProjectStore((s) => s.project.mcd.entities);
   const addAttribute = useProjectStore((s) => s.addAttribute);
+  const updateEntity = useProjectStore((s) => s.updateEntity);
+  const updateAttribute = useProjectStore((s) => s.updateAttribute);
   const connectCanvasNodes = useProjectStore((s) => s.connectCanvasNodes);
   const addInheritance = useProjectStore((s) => s.addInheritance);
   const deleteEntity = useProjectStore((s) => s.deleteEntity);
 
   const activePanel: EntityMenuPanel = selected ? openPanel : "none";
+  const swatch = resolveSwatchColors(entity.color, resolvedTheme);
+
+  const commitEntityName = () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed && trimmed !== entity.name) {
+      updateEntity(entity.id, { name: trimmed });
+    }
+    setEditingName(false);
+  };
+
+  const commitAttrName = (attrId: string, previousName: string) => {
+    const trimmed = attrDraft.trim();
+    if (trimmed && trimmed !== previousName) {
+      updateAttribute("entity", entity.id, attrId, { name: trimmed });
+    }
+    setEditingAttrId(null);
+  };
 
   return (
     <>
@@ -80,7 +113,7 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
             }`}
           >
             <Plus className="h-3 w-3" />
-            Attribut
+            {tr("Attribut", "Attribute")}
           </button>
 
           <button
@@ -96,7 +129,7 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
             }`}
           >
             <CircleDot className="h-3 w-3 text-merise-association" />
-            Relier
+            {tr("Relier", "Link")}
           </button>
 
           <button
@@ -111,7 +144,24 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-foreground"
           >
             <GitBranch className="h-3 w-3 text-merise-inheritance" />
-            Héritage
+            {tr("Héritage", "Inheritance")}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setOpenPanel((prev) => (prev === "color" ? "none" : "color"))
+            }
+            aria-pressed={activePanel === "color"}
+            aria-label={`Couleur de ${entity.name}`}
+            title="Changer la couleur d'en-tête"
+            className={`rounded-lg p-1 transition-colors ${
+              activePanel === "color"
+                ? "bg-active text-foreground"
+                : "text-secondary hover:bg-hover hover:text-foreground"
+            }`}
+          >
+            <Palette className="h-3.5 w-3.5" />
           </button>
 
           <span className="h-4 w-px bg-border-subtle" aria-hidden="true" />
@@ -140,7 +190,7 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
         {activePanel === "link" && (
           <div className="mt-1.5 w-60 rounded-xl border border-border bg-elevated p-2 shadow-float">
             <p className="px-1.5 pb-1.5 text-[10px] font-semibold tracking-wide text-muted uppercase">
-              Créer une association avec…
+              {tr("Créer une association avec…", "Create association with…")}
             </p>
             <div className="max-h-44 space-y-0.5 overflow-y-auto">
               {entities.map((target) => (
@@ -165,6 +215,48 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
             </div>
           </div>
         )}
+        {/* Sous-menu inline : Palette 6 couleurs */}
+        {activePanel === "color" && (
+          <div className="mt-1.5 flex items-center gap-1.5 rounded-xl border border-border bg-elevated px-2.5 py-2 shadow-float">
+            <button
+              type="button"
+              title="Par défaut"
+              aria-label="Couleur par défaut"
+              onClick={() => {
+                updateEntity(entity.id, { color: undefined });
+                setOpenPanel("none");
+              }}
+              className={`h-4 w-4 rounded-full border border-border-strong bg-subtle transition-transform hover:scale-110 ${
+                !entity.color
+                  ? "ring-2 ring-foreground ring-offset-1 ring-offset-elevated"
+                  : ""
+              }`}
+            />
+            {MODELYA_PALETTE.map((token) => {
+              const hex =
+                resolvedTheme === "dark" ? token.darkAccent : token.lightAccent;
+              const isActive = entity.color === token.id;
+              return (
+                <button
+                  key={token.id}
+                  type="button"
+                  title={token.label}
+                  aria-label={`Couleur ${token.label}`}
+                  onClick={() => {
+                    updateEntity(entity.id, { color: token.id });
+                    setOpenPanel("none");
+                  }}
+                  className={`h-4 w-4 rounded-full transition-transform hover:scale-110 ${
+                    isActive
+                      ? "ring-2 ring-foreground ring-offset-1 ring-offset-elevated"
+                      : ""
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              );
+            })}
+          </div>
+        )}
       </NodeToolbar>
 
       <div
@@ -177,16 +269,52 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
         {/* En-tête Entité */}
         <div
           className="flex items-center justify-between gap-2 border-b border-border-subtle px-3 py-2"
-          style={{ backgroundColor: "var(--merise-entity-soft)" }}
+          style={{
+            backgroundColor: swatch ? swatch.soft : "var(--merise-entity-soft)",
+          }}
         >
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setNameDraft(entity.name);
+              setEditingName(true);
+            }}
+          >
             <span
               className="h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: "var(--merise-entity)" }}
+              style={{
+                backgroundColor: swatch
+                  ? swatch.accent
+                  : "var(--merise-entity)",
+              }}
             />
-            <span className="truncate text-xs font-semibold tracking-tight text-foreground">
-              {entity.name || "Sans nom"}
-            </span>
+            {editingName ? (
+              <input
+                type="text"
+                autoFocus
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onBlur={commitEntityName}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitEntityName();
+                  } else if (e.key === "Escape") {
+                    setEditingName(false);
+                  }
+                }}
+                className="nodrag nopan w-full min-w-0 rounded border border-accent bg-elevated px-1 py-0.5 text-xs font-semibold text-foreground outline-none"
+              />
+            ) : (
+              <span
+                title="Double-cliquez pour renommer"
+                className="truncate text-xs font-semibold tracking-tight text-foreground"
+              >
+                {entity.name || "Sans nom"}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
@@ -221,7 +349,9 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
         {/* Attributs */}
         <div className="divide-y divide-border-subtle/60 px-2.5 py-1.5">
           {entity.attributes.length === 0 ? (
-            <p className="py-1 text-[11px] italic text-muted">Aucun attribut</p>
+            <p className="py-1 text-[11px] italic text-muted">
+              {tr("Aucun attribut", "No attributes")}
+            </p>
           ) : (
             entity.attributes.map((attr) => (
               <div
@@ -237,15 +367,41 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityFlowNode>) {
                   ) : (
                     <span className="inline-block h-3 w-3 shrink-0" />
                   )}
-                  <span
-                    className={`truncate ${
-                      attr.isPrimaryKey
-                        ? "font-semibold text-foreground underline decoration-merise-pk/70 underline-offset-2"
-                        : "text-foreground"
-                    }`}
-                  >
-                    {attr.name || "attribut"}
-                  </span>
+                  {editingAttrId === attr.id ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={attrDraft}
+                      onChange={(e) => setAttrDraft(e.target.value)}
+                      onBlur={() => commitAttrName(attr.id, attr.name)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitAttrName(attr.id, attr.name);
+                        } else if (e.key === "Escape") {
+                          setEditingAttrId(null);
+                        }
+                      }}
+                      className="nodrag nopan w-24 rounded border border-accent bg-elevated px-1 py-0 text-[11px] text-foreground outline-none"
+                    />
+                  ) : (
+                    <span
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setAttrDraft(attr.name);
+                        setEditingAttrId(attr.id);
+                      }}
+                      title="Double-cliquez pour renommer"
+                      className={`truncate ${
+                        attr.isPrimaryKey
+                          ? "font-semibold text-foreground underline decoration-merise-pk/70 underline-offset-2"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {attr.name || "attribut"}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">

@@ -1,4 +1,5 @@
 import { FileCode2, Plus, X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import type { DocumentTab } from "@/store/projectStore";
 
 interface TabBarProps {
@@ -20,10 +21,11 @@ export function TabBar({
   onCloseTab,
   onNewTab,
 }: TabBarProps) {
+  const { tr } = useT();
   return (
     <div
       role="tablist"
-      aria-label="Projets ouverts"
+      aria-label={tr("Projets ouverts", "Open projects")}
       className="flex h-9 shrink-0 items-center justify-between border-b border-border-subtle bg-subtle px-2"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -50,8 +52,14 @@ export function TabBar({
                 <span className="truncate">{tab.project.name}</span>
                 {tab.isDirty && (
                   <span
-                    aria-label="Modifications non enregistrées"
-                    title="Modifications non enregistrées"
+                    aria-label={tr(
+                      "Modifications non enregistrées",
+                      "Unsaved changes",
+                    )}
+                    title={tr(
+                      "Modifications non enregistrées",
+                      "Unsaved changes",
+                    )}
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                   />
                 )}
@@ -63,7 +71,7 @@ export function TabBar({
                   event.stopPropagation();
                   onCloseTab(tab.tabId);
                 }}
-                aria-label={`Fermer ${tab.project.name}`}
+                aria-label={`${tr("Fermer", "Close")} ${tab.project.name}`}
                 className="ml-0.5 rounded p-0.5 text-muted opacity-60 transition-opacity hover:bg-hover hover:text-foreground group-hover:opacity-100"
               >
                 <X className="h-3 w-3" />
@@ -75,8 +83,8 @@ export function TabBar({
         <button
           type="button"
           onClick={onNewTab}
-          aria-label="Nouvel onglet"
-          title="Nouveau schéma (⌘N / Ctrl+N)"
+          aria-label={tr("Nouvel onglet", "New tab")}
+          title={tr("Nouveau schéma (⌘N / Ctrl+N)", "New schema (⌘N / Ctrl+N)")}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-foreground"
         >
           <Plus className="h-3.5 w-3.5" />
@@ -85,7 +93,7 @@ export function TabBar({
 
       {lastAutosavedAt && (
         <span className="hidden shrink-0 px-2 text-[10px] text-muted sm:inline">
-          Autosave actif
+          {tr("Autosave actif", "Autosave active")}
         </span>
       )}
     </div>

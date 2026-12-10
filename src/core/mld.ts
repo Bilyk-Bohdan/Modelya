@@ -13,6 +13,7 @@ import type {
   McdEntity,
   McdInheritance,
   McdModel,
+  MldCheckConstraint,
   MldColumn,
   MldForeignKey,
   MldIndexSpec,
@@ -34,6 +35,7 @@ interface MutableTable {
   foreignKeys: MldForeignKey[];
   fkNames: Set<string>;
   indexes: MldIndexSpec[];
+  checkConstraints: MldCheckConstraint[];
   comment?: string;
 }
 
@@ -136,7 +138,7 @@ function addForeignKeyMigration(params: {
   convention: FkNamingConvention;
   snakeCase: boolean;
   explicitFkColumnName?: string;
-}): void {
+}): string[] {
   const {
     holder,
     target,
@@ -154,7 +156,7 @@ function addForeignKeyMigration(params: {
 
   const targetPkCols = getTablePrimaryKeyColumns(target);
   if (targetPkCols.length === 0) {
-    return;
+    return [];
   }
 
   const isCompositePk = targetPkCols.length > 1;
@@ -232,6 +234,8 @@ function addForeignKeyMigration(params: {
       isUnique: true,
     });
   }
+
+  return fkColNames;
 }
 
 function getEffectiveStrategy(
@@ -366,6 +370,7 @@ export function transformMcdToMld(
       foreignKeys: [],
       fkNames: new Set<string>(),
       indexes: [],
+      checkConstraints: [],
       comment: entity.comment,
     };
 
@@ -514,6 +519,22 @@ export function transformMcdToMld(
   };
 
   // Step 3: Process relative identifiers (weak entities) in topological order
+  // Also record which table & FK columns each association produced (for logical constraint CHECK generation)
+  const assocFkMap = new Map<
+    string,
+    Array<{ tableId: string; columns: string[] }>
+  >();
+  const recordAssocFk = (
+    assocId: string,
+    tableId: string,
+    columns: string[],
+  ) => {
+    if (columns.length === 0) return;
+    const list = assocFkMap.get(assocId) ?? [];
+    list.push({ tableId, columns });
+    assocFkMap.set(assocId, list);
+  };
+
   const relativeAssociations: Array<{
     assoc: McdAssociation;
     weakLink: McdAssociationLink;
@@ -567,7 +588,7 @@ export function transformMcdToMld(
 
     for (const weakTable of weakTables) {
       for (const ownerTable of ownerTables) {
-        addForeignKeyMigration({
+        const fkCols = addForeignKeyMigration({
           holder: weakTable,
           target: ownerTable,
           role: rel.ownerLink.role ?? rel.weakLink.role,
@@ -580,6 +601,7 @@ export function transformMcdToMld(
           snakeCase,
           explicitFkColumnName: relOverride?.fkColumnName,
         });
+        recordAssocFk(rel.assoc.id, weakTable.id, fkCols);
 
         for (const attr of rel.assoc.attributes) {
           const col = makeColumnFromAttribute(attr, snakeCase, weakTable.columnNames, {
@@ -632,6 +654,7 @@ export function transformMcdToMld(
         foreignKeys: [],
         fkNames: new Set<string>(),
         indexes: [],
+        checkConstraints: [],
         comment: assoc.comment,
       };
 
@@ -680,7 +703,7 @@ export function transformMcdToMld(
 
       for (const holderTable of holderTables) {
         for (const targetTable of targetTables) {
-          addForeignKeyMigration({
+          const fkCols = addForeignKeyMigration({
             holder: holderTable,
             target: targetTable,
             role: effectiveRole,
@@ -694,6 +717,7 @@ export function transformMcdToMld(
             snakeCase,
             explicitFkColumnName: relOverride?.fkColumnName,
           });
+          recordAssocFk(assoc.id, holderTable.id, fkCols);
 
           for (const attr of assoc.attributes) {
             const col = makeColumnFromAttribute(
@@ -739,7 +763,7 @@ export function transformMcdToMld(
 
     for (const holderTable of holderTables) {
       for (const targetTable of targetTables) {
-        addForeignKeyMigration({
+        const fkCols = addForeignKeyMigration({
           holder: holderTable,
           target: targetTable,
           role: effectiveRole,
@@ -754,6 +778,7 @@ export function transformMcdToMld(
           snakeCase,
           explicitFkColumnName: relOverride?.fkColumnName,
         });
+        recordAssocFk(assoc.id, holderTable.id, fkCols);
 
         for (const attr of assoc.attributes) {
           const col = makeColumnFromAttribute(
@@ -766,6 +791,96 @@ export function transformMcdToMld(
         }
       }
     }
+  }
+
+  // Step 4.5: Translate logical inter-association constraints into SQL CHECK constraints or notes
+  const constraintNotes: string[] = [];
+  const assocById = new Map(mcd.associations.map((a) => [a.id, a]));
+  const checkNamesByTable = new Map<string, Set<string>>();
+
+  const colGroupPresent = (cols: string[]) =>
+    cols.length === 1
+      ? `${cols[0]} IS NOT NULL`
+      : `(${cols.map((c) => `${c} IS NOT NULL`).join(" AND ")})`;
+
+  const colGroupNull = (cols: string[]) =>
+    cols.length === 1
+      ? `${cols[0]} IS NULL`
+      : `(${cols.map((c) => `${c} IS NULL`).join(" AND ")})`;
+
+  for (const constraint of mcd.constraints ?? []) {
+    const uniqueAssocIds = Array.from(new Set(constraint.associationIds));
+    if (uniqueAssocIds.length < 2) continue;
+
+    const assocNames = uniqueAssocIds.map(
+      (id) => assocById.get(id)?.name ?? id,
+    );
+
+    // Check if every linked association migrated FK column(s) into a single common table
+    const entries = uniqueAssocIds.map((id) => ({
+      assocId: id,
+      fks: assocFkMap.get(id) ?? [],
+    }));
+
+    const commonTableIds = entries.every((e) => e.fks.length > 0)
+      ? entries[0].fks
+          .map((fk) => fk.tableId)
+          .filter((tid) =>
+            entries.every((e) => e.fks.some((fk) => fk.tableId === tid)),
+          )
+      : [];
+
+    if (commonTableIds.length === 1) {
+      const targetTable = tableMap.get(commonTableIds[0]);
+      if (targetTable) {
+        const groups = entries.map(
+          (e) => e.fks.find((fk) => fk.tableId === targetTable.id)!.columns,
+        );
+
+        let expression = "";
+        if (constraint.operator === "XOR") {
+          expression = `(${groups.map((g) => `CASE WHEN ${colGroupPresent(g)} THEN 1 ELSE 0 END`).join(" + ")}) = 1`;
+        } else if (constraint.operator === "EXCLUSION") {
+          expression = `(${groups.map((g) => `CASE WHEN ${colGroupPresent(g)} THEN 1 ELSE 0 END`).join(" + ")}) <= 1`;
+        } else if (constraint.operator === "OR") {
+          expression = groups.map((g) => colGroupPresent(g)).join(" OR ");
+        } else if (constraint.operator === "AND") {
+          expression = `(${groups.map((g) => colGroupPresent(g)).join(" AND ")}) OR (${groups.map((g) => colGroupNull(g)).join(" AND ")})`;
+        } else if (constraint.operator === "INCLUSION") {
+          const srcIdx = Math.max(
+            0,
+            uniqueAssocIds.indexOf(
+              constraint.sourceAssociationId ?? uniqueAssocIds[0],
+            ),
+          );
+          const srcGroup = groups[srcIdx];
+          const targetGroups = groups.filter((_, i) => i !== srcIdx);
+          expression = `${colGroupNull(srcGroup)} OR (${targetGroups.map((g) => colGroupPresent(g)).join(" AND ")})`;
+        }
+
+        if (expression) {
+          const used =
+            checkNamesByTable.get(targetTable.id) ?? new Set<string>();
+          checkNamesByTable.set(targetTable.id, used);
+          const opSlug = constraint.operator.toLowerCase();
+          const checkName = ensureUniqueName(
+            `ck_${targetTable.name}_${opSlug}`,
+            used,
+          );
+          targetTable.checkConstraints.push({
+            name: checkName,
+            expression,
+            comment: `Contrainte logique ${constraint.operator} (${assocNames.join(", ")})`,
+          });
+          continue;
+        }
+      }
+    }
+
+    // Multi-table / N-N constraint: emit descriptive SQL note (requires trigger)
+    constraintNotes.push(
+      `Contrainte logique ${constraint.operator} sur (${assocNames.join(", ")}) — à appliquer via trigger SQL (associations multi-tables / N-N).`,
+    );
   }
 
   // Step 5: Auto-index foreign keys & merge custom table indexes
@@ -829,9 +944,14 @@ export function transformMcdToMld(
       primaryKey: table.primaryKey,
       foreignKeys: table.foreignKeys,
       indexes: table.indexes,
+      checkConstraints:
+        table.checkConstraints.length > 0 ? table.checkConstraints : undefined,
       comment: table.comment,
     });
   }
 
-  return { tables };
+  return {
+    tables,
+    ...(constraintNotes.length > 0 ? { constraintNotes } : {}),
+  };
 }

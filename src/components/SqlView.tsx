@@ -17,6 +17,7 @@ import {
   type SqlDialect,
   type ValidationDiagnostic,
 } from "@/core";
+import { useT } from "@/lib/i18n";
 import { useProjectStore } from "@/store/projectStore";
 
 const DIALECT_OPTIONS: Array<{ id: SqlDialect; label: string }> = [
@@ -31,6 +32,7 @@ interface SqlViewProps {
 }
 
 export function SqlView({ mld, diagnostics }: SqlViewProps) {
+  const { tr } = useT();
   const {
     project,
     sqlDialect,
@@ -129,12 +131,16 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             {errorCount === 0 ? (
               <span className="inline-flex items-center gap-1 text-merise-fk">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                MCD valide
+                {tr("MCD valide", "Valid MCD")}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-merise-error">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                {errorCount} erreur{errorCount > 1 ? "s" : ""}
+                {errorCount}{" "}
+                {tr(
+                  errorCount > 1 ? "erreurs" : "erreur",
+                  errorCount > 1 ? "errors" : "error",
+                )}
               </span>
             )}
           </div>
@@ -150,12 +156,12 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-merise-fk" />
-                Copié
+                {tr("Copié", "Copied")}
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5 text-secondary" />
-                Copier
+                {tr("Copier", "Copy")}
               </>
             )}
           </button>
@@ -166,7 +172,7 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           >
             <Download className="h-3.5 w-3.5" />
-            Exporter .sql
+            {tr("Exporter .sql", "Export .sql")}
           </button>
         </div>
       </div>
@@ -175,13 +181,13 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-subtle bg-surface/60 px-4 py-2 text-xs text-secondary">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted uppercase">
           <SlidersHorizontal className="h-3 w-3" />
-          Options MLD
+          {tr("Options MLD", "MLD Options")}
         </span>
 
         <label className="flex items-center gap-1.5">
-          <span className="text-muted">Héritage :</span>
+          <span className="text-muted">{tr("Héritage :", "Inheritance:")}</span>
           <select
-            aria-label="Stratégie d'héritage"
+            aria-label={tr("Stratégie d'héritage", "Inheritance strategy")}
             value={mldOptions.defaultInheritanceStrategy}
             onChange={(e) =>
               updateMldOptions({
@@ -191,18 +197,27 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             }
             className="rounded-md border border-border bg-elevated px-2 py-1 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <option value="joined">Table par classe (Joined)</option>
-            <option value="single_table">Table unique (Single Table)</option>
+            <option value="joined">
+              {tr("Table par classe (Joined)", "Table per class (Joined)")}
+            </option>
+            <option value="single_table">
+              {tr("Table unique (Single Table)", "Single table")}
+            </option>
             <option value="table_per_class">
-              Table par classe concrète
+              {tr("Table par classe concrète", "Table per concrete class")}
             </option>
           </select>
         </label>
 
         <label className="flex items-center gap-1.5">
-          <span className="text-muted">Clés étrangères :</span>
+          <span className="text-muted">
+            {tr("Clés étrangères :", "Foreign keys:")}
+          </span>
           <select
-            aria-label="Convention de nommage des clés étrangères"
+            aria-label={tr(
+              "Convention de nommage des clés étrangères",
+              "Foreign key naming convention",
+            )}
             value={mldOptions.fkNamingConvention}
             onChange={(e) =>
               updateMldOptions({
@@ -211,9 +226,11 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             }
             className="rounded-md border border-border bg-elevated px-2 py-1 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <option value="role_or_entity_id">rôle / entité_id</option>
-            <option value="entity_id">entité_id</option>
-            <option value="id_entity">id_entité</option>
+            <option value="role_or_entity_id">
+              {tr("rôle / entité_id", "role / entity_id")}
+            </option>
+            <option value="entity_id">{tr("entité_id", "entity_id")}</option>
+            <option value="id_entity">{tr("id_entité", "id_entity")}</option>
           </select>
         </label>
 
@@ -257,7 +274,7 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             }
             className="accent-accent"
           />
-          <span>Index FK auto</span>
+          <span>{tr("Index FK auto", "Auto FK indexes")}</span>
         </label>
 
         <label className="inline-flex cursor-pointer items-center gap-1.5">
@@ -267,7 +284,7 @@ export function SqlView({ mld, diagnostics }: SqlViewProps) {
             onChange={(e) => setQuoteAllIdentifiers(e.target.checked)}
             className="accent-accent"
           />
-          <span>Quotes strictes</span>
+          <span>{tr("Quotes strictes", "Quote identifiers")}</span>
         </label>
       </div>
 

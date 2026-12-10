@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -23,12 +23,14 @@ import {
   type NodeRect,
   type Position,
 } from "@/core";
+import { useT } from "@/lib/i18n";
 import type { ResolvedTheme } from "@/lib/theme";
 import { useProjectStore } from "@/store/projectStore";
 import { useUiStore } from "@/store/uiStore";
 import { MldFkEdge, type MldFkFlowEdge } from "./MldFkEdge";
+import { MldRelationalTextPanel } from "./MldRelationalTextPanel";
 import { MldTableNode, type MldTableFlowNode } from "./MldTableNode";
-import { MldToolbar } from "./MldToolbar";
+import { MldToolbar, type MldDisplayMode } from "./MldToolbar";
 
 const NODE_TYPES = {
   mldTable: MldTableNode,
@@ -69,6 +71,7 @@ function MldCanvasInner({
   onOpenSql,
   onOpenMcd,
 }: MldCanvasInnerProps) {
+  const { tr } = useT();
   const {
     project,
     selectedMldTableId,
@@ -81,6 +84,7 @@ function MldCanvasInner({
 
   const { edgeRoutingStyle, setEdgeRoutingStyle } = useUiStore();
   const { getNodes, setCenter, fitView } = useReactFlow();
+  const [displayMode, setDisplayMode] = useState<MldDisplayMode>("split");
 
   const getTableRects = useCallback((): NodeRect[] => {
     return getNodes().map((n) => ({
@@ -287,83 +291,131 @@ function MldCanvasInner({
     });
   }, [resetMldPositions, fitView]);
 
+  const toolbar = (
+    <MldToolbar
+      displayMode={displayMode}
+      inheritanceStrategy={project.mldOptions.defaultInheritanceStrategy}
+      fkNamingConvention={project.mldOptions.fkNamingConvention}
+      edgeRoutingStyle={edgeRoutingStyle}
+      tableCount={mld.tables.length}
+      hasCustomPositions={hasCustomPositions}
+      onChangeDisplayMode={setDisplayMode}
+      onChangeInheritance={(defaultInheritanceStrategy) =>
+        updateMldOptions({ defaultInheritanceStrategy })
+      }
+      onChangeFkNaming={(fkNamingConvention) =>
+        updateMldOptions({ fkNamingConvention })
+      }
+      onChangeEdgeRoutingStyle={setEdgeRoutingStyle}
+      onAutoLayout={handleAutoLayout}
+      onResetPositions={handleResetPositions}
+      onOpenSql={onOpenSql}
+    />
+  );
+
   return (
-    <div className="relative h-full w-full">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={NODE_TYPES}
-        edgeTypes={EDGE_TYPES}
-        connectionMode={ConnectionMode.Loose}
-        onNodesChange={handleNodesChange}
-        onNodeClick={handleNodeClick}
-        onEdgeClick={handleEdgeClick}
-        onPaneClick={() => setSelectedMldTableId(null)}
-        nodesConnectable={false}
-        className={resolvedTheme}
-        onlyRenderVisibleElements
-        fitView
-        fitViewOptions={{ padding: 0.16 }}
-        minZoom={0.15}
-        maxZoom={2}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1.25} />
-        <Controls />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(node) => {
-            const data = node.data as MldTableFlowNode["data"] | undefined;
-            if (data?.table.sourceKind === "association") {
-              return "var(--merise-association)";
-            }
-            return "var(--merise-entity)";
-          }}
-        />
-
-        <Panel position="top-left" className="!m-3">
-          <MldToolbar
-            inheritanceStrategy={project.mldOptions.defaultInheritanceStrategy}
-            fkNamingConvention={project.mldOptions.fkNamingConvention}
-            edgeRoutingStyle={edgeRoutingStyle}
-            tableCount={mld.tables.length}
-            hasCustomPositions={hasCustomPositions}
-            onChangeInheritance={(defaultInheritanceStrategy) =>
-              updateMldOptions({ defaultInheritanceStrategy })
-            }
-            onChangeFkNaming={(fkNamingConvention) =>
-              updateMldOptions({ fkNamingConvention })
-            }
-            onChangeEdgeRoutingStyle={setEdgeRoutingStyle}
-            onAutoLayout={handleAutoLayout}
-            onResetPositions={handleResetPositions}
-            onOpenSql={onOpenSql}
-          />
-        </Panel>
-      </ReactFlow>
-
-      {mld.tables.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-          <div className="pointer-events-auto max-w-sm rounded-xl border border-border bg-elevated/92 p-6 text-center shadow-float backdrop-blur-md">
-            <p className="text-[11px] font-semibold tracking-wider text-accent uppercase">
-              MLD — Modèle Logique de Données
-            </p>
-            <h2 className="mt-2 text-base font-semibold text-foreground">
-              Aucune table dérivée
-            </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-secondary">
-              Ajoutez des entités dans le MCD pour générer automatiquement le
-              schéma relationnel en temps réel.
-            </p>
-            <button
-              type="button"
-              onClick={onOpenMcd}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent-hover"
-            >
-              Aller au MCD
-            </button>
+    <div className="flex h-full w-full flex-col">
+      {displayMode === "text" ? (
+        <>
+          <div className="shrink-0 border-b border-border-subtle bg-canvas p-3">
+            {toolbar}
           </div>
-        </div>
+          <MldRelationalTextPanel
+            mld={mld}
+            selectedTableId={selectedMldTableId}
+            fullHeight
+            onSelectTable={(table) => setSelectedMldTableId(table.id)}
+          />
+        </>
+      ) : (
+        <>
+          <div className="relative min-h-0 flex-1">
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={NODE_TYPES}
+              edgeTypes={EDGE_TYPES}
+              connectionMode={ConnectionMode.Loose}
+              onNodesChange={handleNodesChange}
+              onNodeClick={handleNodeClick}
+              onEdgeClick={handleEdgeClick}
+              onPaneClick={() => setSelectedMldTableId(null)}
+              nodesConnectable={false}
+              className={resolvedTheme}
+              onlyRenderVisibleElements
+              fitView
+              fitViewOptions={{ padding: 0.16 }}
+              minZoom={0.15}
+              maxZoom={2}
+            >
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={20}
+                size={1.25}
+              />
+              <Controls />
+              <MiniMap
+                pannable
+                zoomable
+                nodeColor={(node) => {
+                  const data = node.data as MldTableFlowNode["data"] | undefined;
+                  if (data?.table.sourceKind === "association") {
+                    return "var(--merise-association)";
+                  }
+                  return "var(--merise-entity)";
+                }}
+              />
+
+              <Panel position="top-left" className="!m-3">
+                {toolbar}
+              </Panel>
+            </ReactFlow>
+
+            {mld.tables.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+                <div className="pointer-events-auto max-w-sm rounded-xl border border-border bg-elevated/92 p-6 text-center shadow-float backdrop-blur-md">
+                  <p className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+                    {tr(
+                      "MLD — Modèle Logique de Données",
+                      "MLD — Logical Data Model",
+                    )}
+                  </p>
+                  <h2 className="mt-2 text-base font-semibold text-foreground">
+                    {tr("Aucune table dérivée", "No derived tables")}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-secondary">
+                    {tr(
+                      "Ajoutez des entités dans le MCD pour générer automatiquement le schéma relationnel en temps réel.",
+                      "Add entities in the MCD to automatically generate the relational schema in real time.",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenMcd}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent-hover"
+                  >
+                    {tr("Aller au MCD", "Go to MCD")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {displayMode === "split" && (
+            <MldRelationalTextPanel
+              mld={mld}
+              selectedTableId={selectedMldTableId}
+              onSelectTable={(table) => {
+                setSelectedMldTableId(table.id);
+                void setCenter(
+                  table.position.x + 120,
+                  table.position.y + 70,
+                  { zoom: 1, duration: 240 },
+                );
+              }}
+            />
+          )}
+        </>
       )}
     </div>
   );

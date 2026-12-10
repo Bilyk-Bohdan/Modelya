@@ -390,6 +390,12 @@ export function generateSql(
       }
     }
 
+    for (const check of table.checkConstraints ?? []) {
+      bodyLines.push(
+        `  CONSTRAINT ${q(check.name)} CHECK (${check.expression})`,
+      );
+    }
+
     if (dialect === "sqlite") {
       for (const fk of table.foreignKeys) {
         const srcCols = fk.columns.map(q).join(", ");
@@ -440,6 +446,14 @@ export function generateSql(
       lines.push("-- Index");
     }
     lines.push(...indexStatements);
+    lines.push("");
+  }
+
+  if (includeComments && mld.constraintNotes && mld.constraintNotes.length > 0) {
+    lines.push("-- Contraintes logiques inter-tables (à appliquer via triggers)");
+    for (const note of mld.constraintNotes) {
+      lines.push(`-- ${note}`);
+    }
     lines.push("");
   }
 

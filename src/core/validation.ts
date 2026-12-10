@@ -321,5 +321,72 @@ export function validateMcd(mcd: McdModel): ValidationDiagnostic[] {
     });
   }
 
+  // Validate logical inter-association constraints (XOR, OR, AND, EXCLUSION, INCLUSION)
+  const assocMap = new Map(mcd.associations.map((a) => [a.id, a]));
+  for (const constraint of mcd.constraints ?? []) {
+    const uniqueIds = Array.from(new Set(constraint.associationIds));
+    if (uniqueIds.length < 2) {
+      push({
+        code: "CONSTRAINT_TOO_FEW_ASSOCIATIONS",
+        severity: "error",
+        message: `Le connecteur logique ${constraint.operator} doit relier au moins 2 associations distinctes.`,
+        targetKind: "constraint",
+        targetId: constraint.id,
+      });
+      continue;
+    }
+
+    const resolvedAssocs = [];
+    let hasMissing = false;
+    for (const assocId of uniqueIds) {
+      const assoc = assocMap.get(assocId);
+      if (!assoc) {
+        hasMissing = true;
+        push({
+          code: "CONSTRAINT_UNKNOWN_ASSOCIATION",
+          severity: "error",
+          message: `Le connecteur ${constraint.operator} référence une association introuvable (${assocId}).`,
+          targetKind: "constraint",
+          targetId: constraint.id,
+        });
+      } else {
+        resolvedAssocs.push(assoc);
+      }
+    }
+
+    if (!hasMissing && resolvedAssocs.length >= 2) {
+      // Check that linked associations share at least one common entity
+      const entitySets = resolvedAssocs.map(
+        (a) => new Set(a.links.map((l) => l.entityId)),
+      );
+      const commonEntities = Array.from(entitySets[0]).filter((entId) =>
+        entitySets.every((s) => s.has(entId)),
+      );
+      if (commonEntities.length === 0) {
+        push({
+          code: "CONSTRAINT_NO_COMMON_ENTITY",
+          severity: "warning",
+          message: `Le connecteur ${constraint.operator} relie des associations sans entité commune.`,
+          targetKind: "constraint",
+          targetId: constraint.id,
+        });
+      }
+    }
+
+    if (
+      constraint.operator === "INCLUSION" &&
+      constraint.sourceAssociationId &&
+      !uniqueIds.includes(constraint.sourceAssociationId)
+    ) {
+      push({
+        code: "CONSTRAINT_INCLUSION_INVALID_SOURCE",
+        severity: "error",
+        message: `L'association source de la contrainte d'inclusion (⇒) doit faire partie des associations reliées.`,
+        targetKind: "constraint",
+        targetId: constraint.id,
+      });
+    }
+  }
+
   return diagnostics;
 }

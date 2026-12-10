@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getStoredDefaultSqlDialect } from "@/store/uiStore";
 import {
   computeAssociationAutoPosition,
   computeMcdAutoLayout,
@@ -9,10 +10,13 @@ import {
   serializeProject,
   transformMcdToMld,
   type Cardinality,
+  type LogicalConstraintOperator,
   type McdAssociation,
   type McdAssociationLink,
   type McdAttribute,
+  type McdConstraint,
   type McdEntity,
+  type McdGroup,
   type McdInheritance,
   type McdModel,
   type MldIndexSpec,
@@ -23,7 +27,12 @@ import {
   type SqlDialect,
 } from "@/core";
 
-export type SelectionTargetKind = "entity" | "association" | "inheritance";
+export type SelectionTargetKind =
+  | "entity"
+  | "association"
+  | "inheritance"
+  | "constraint"
+  | "group";
 
 export interface EditorSelection {
   kind: SelectionTargetKind;
@@ -198,6 +207,7 @@ interface ProjectState {
   // Selection
   setSelection: (selection: EditorSelection | null) => void;
   deleteSelection: () => void;
+  duplicateSelection: () => void;
 
   // History
   undo: () => void;
@@ -261,6 +271,30 @@ interface ProjectState {
   ) => void;
   toggleInheritanceChild: (inhId: string, entityId: string) => void;
   deleteInheritance: (id: string) => void;
+
+  // Logical constraints (XOR, OR, AND, EXCLUSION, INCLUSION)
+  addConstraint: (
+    position?: Position,
+    operator?: LogicalConstraintOperator,
+  ) => string;
+  updateConstraint: (
+    id: string,
+    patch: Partial<Omit<McdConstraint, "id">>,
+  ) => void;
+  toggleConstraintAssociation: (constraintId: string, assocId: string) => void;
+  deleteConstraint: (id: string) => void;
+
+  // Visual groups (Zones)
+  addGroup: (position?: Position) => string;
+  updateGroup: (id: string, patch: Partial<Omit<McdGroup, "id">>) => void;
+  resizeGroup: (
+    id: string,
+    position: Position,
+    width: number,
+    height: number,
+    commitHistory?: boolean,
+  ) => void;
+  deleteGroup: (id: string) => void;
 
   // Canvas interactions
   moveNodePosition: (
@@ -368,6 +402,12 @@ function parseCanvasNodeId(
   if (nodeId.startsWith("inheritance:")) {
     return { kind: "inheritance", id: nodeId.slice("inheritance:".length) };
   }
+  if (nodeId.startsWith("constraint:")) {
+    return { kind: "constraint", id: nodeId.slice("constraint:".length) };
+  }
+  if (nodeId.startsWith("group:")) {
+    return { kind: "group", id: nodeId.slice("group:".length) };
+  }
   return null;
 }
 
@@ -386,7 +426,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   project: initialActiveTab.project,
   filePath: initialActiveTab.filePath,
   isDirty: initialActiveTab.isDirty,
-  sqlDialect: "postgresql",
+  sqlDialect: getStoredDefaultSqlDialect(),
   quoteAllIdentifiers: false,
   selection: initialActiveTab.selection,
   selectedMldTableId: initialActiveTab.selectedMldTableId,
@@ -726,12 +766,138 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set((state) => syncActiveTabSlice(state, { selection })),
 
   deleteSelection: () => {
-    const { selection, deleteEntity, deleteAssociation, deleteInheritance } =
-      get();
+    const {
+      selection,
+      deleteEntity,
+      deleteAssociation,
+      deleteInheritance,
+      deleteConstraint,
+      deleteGroup,
+    } = get();
     if (!selection) return;
     if (selection.kind === "entity") deleteEntity(selection.id);
     else if (selection.kind === "association") deleteAssociation(selection.id);
     else if (selection.kind === "inheritance") deleteInheritance(selection.id);
+    else if (selection.kind === "constraint") deleteConstraint(selection.id);
+    else if (selection.kind === "group") deleteGroup(selection.id);
+  },
+
+  duplicateSelection: () => {
+    const { selection } = get();
+    if (!selection) return;
+
+    if (selection.kind === "entity") {
+      set((state) => {
+        const source = state.project.mcd.entities.find(
+          (e) => e.id === selection.id,
+        );
+        if (!source) return state;
+        const newId = makeId("ent");
+        const clone: McdEntity = {
+          ...source,
+          id: newId,
+          name: `${source.name} (copie)`,
+          position: { x: source.position.x + 60, y: source.position.y + 60 },
+          attributes: source.attributes.map((attr) => ({
+            ...attr,
+            id: makeId("attr"),
+          })),
+        };
+        return commitMcdMutation(
+          state,
+          (mcd) => ({
+            ...mcd,
+            entities: [...mcd.entities, clone],
+          }),
+          { nextSelection: { kind: "entity", id: newId } },
+        );
+      });
+      return;
+    }
+
+    if (selection.kind === "association") {
+      set((state) => {
+        const source = state.project.mcd.associations.find(
+          (a) => a.id === selection.id,
+        );
+        if (!source) return state;
+        const newId = makeId("assoc");
+        const clone: McdAssociation = {
+          ...source,
+          id: newId,
+          name: `${source.name} (copie)`,
+          position: { x: source.position.x + 60, y: source.position.y + 60 },
+          manualPosition: true,
+          links: source.links.map((lnk) => ({
+            ...lnk,
+            id: makeId("lnk"),
+            cardinality: { ...lnk.cardinality },
+          })),
+          attributes: source.attributes.map((attr) => ({
+            ...attr,
+            id: makeId("attr"),
+          })),
+        };
+        return commitMcdMutation(
+          state,
+          (mcd) => ({
+            ...mcd,
+            associations: [...mcd.associations, clone],
+          }),
+          { nextSelection: { kind: "association", id: newId } },
+        );
+      });
+      return;
+    }
+
+    if (selection.kind === "constraint") {
+      set((state) => {
+        const source = (state.project.mcd.constraints ?? []).find(
+          (c) => c.id === selection.id,
+        );
+        if (!source) return state;
+        const newId = makeId("cst");
+        const clone: McdConstraint = {
+          ...source,
+          id: newId,
+          associationIds: [...source.associationIds],
+          position: { x: source.position.x + 48, y: source.position.y + 48 },
+        };
+        return commitMcdMutation(
+          state,
+          (mcd) => ({
+            ...mcd,
+            constraints: [...(mcd.constraints ?? []), clone],
+          }),
+          { nextSelection: { kind: "constraint", id: newId } },
+        );
+      });
+      return;
+    }
+
+    if (selection.kind === "group") {
+      set((state) => {
+        const source = state.project.mcd.groups.find(
+          (g) => g.id === selection.id,
+        );
+        if (!source) return state;
+        const newId = makeId("grp");
+        const clone: McdGroup = {
+          ...source,
+          id: newId,
+          name: `${source.name} (copie)`,
+          position: { x: source.position.x + 60, y: source.position.y + 60 },
+        };
+        return commitMcdMutation(
+          state,
+          (mcd) => ({
+            ...mcd,
+            groups: [...mcd.groups, clone],
+          }),
+          { nextSelection: { kind: "group", id: newId } },
+        );
+      });
+    }
   },
 
   recordHistorySnapshot: () =>
@@ -1037,6 +1203,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         (mcd) => ({
           ...mcd,
           associations: mcd.associations.filter((a) => a.id !== id),
+          constraints: (mcd.constraints ?? []).map((cst) => {
+            const nextIds = cst.associationIds.filter((aid) => aid !== id);
+            const nextSource =
+              cst.sourceAssociationId === id
+                ? nextIds[0]
+                : cst.sourceAssociationId;
+            return {
+              ...cst,
+              associationIds: nextIds,
+              ...(nextSource !== undefined
+                ? { sourceAssociationId: nextSource }
+                : { sourceAssociationId: undefined }),
+            };
+          }),
         }),
         {
           nextSelection:
@@ -1187,6 +1367,174 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       ),
     ),
 
+  addConstraint: (position, operator = "XOR") => {
+    const id = makeId("cst");
+    set((state) => {
+      const existing = state.project.mcd.constraints ?? [];
+      const initialAssocIds =
+        state.selection?.kind === "association" ? [state.selection.id] : [];
+      const defaultPos: Position = position ?? {
+        x: 280 + (existing.length % 4) * 120,
+        y: 220 + Math.floor(existing.length / 4) * 100,
+      };
+      const newConstraint: McdConstraint = {
+        id,
+        operator,
+        associationIds: initialAssocIds,
+        ...(operator === "INCLUSION" && initialAssocIds[0]
+          ? { sourceAssociationId: initialAssocIds[0] }
+          : {}),
+        position: defaultPos,
+      };
+      return commitMcdMutation(
+        state,
+        (mcd) => ({
+          ...mcd,
+          constraints: [...(mcd.constraints ?? []), newConstraint],
+        }),
+        { nextSelection: { kind: "constraint", id } },
+      );
+    });
+    return id;
+  },
+
+  updateConstraint: (id, patch) =>
+    set((state) =>
+      commitMcdMutation(state, (mcd) => ({
+        ...mcd,
+        constraints: (mcd.constraints ?? []).map((cst) => {
+          if (cst.id !== id) return cst;
+          const next: McdConstraint = { ...cst, ...patch };
+          if (
+            next.operator === "INCLUSION" &&
+            !next.sourceAssociationId &&
+            next.associationIds.length > 0
+          ) {
+            next.sourceAssociationId = next.associationIds[0];
+          }
+          return next;
+        }),
+      })),
+    ),
+
+  toggleConstraintAssociation: (constraintId, assocId) =>
+    set((state) =>
+      commitMcdMutation(state, (mcd) => ({
+        ...mcd,
+        constraints: (mcd.constraints ?? []).map((cst) => {
+          if (cst.id !== constraintId) return cst;
+          const exists = cst.associationIds.includes(assocId);
+          const nextIds = exists
+            ? cst.associationIds.filter((a) => a !== assocId)
+            : [...cst.associationIds, assocId];
+          let nextSource = cst.sourceAssociationId;
+          if (exists && nextSource === assocId) {
+            nextSource = nextIds[0];
+          } else if (!exists && cst.operator === "INCLUSION" && !nextSource) {
+            nextSource = assocId;
+          }
+          return {
+            ...cst,
+            associationIds: nextIds,
+            sourceAssociationId: nextSource,
+          };
+        }),
+      })),
+    ),
+
+  deleteConstraint: (id) =>
+    set((state) =>
+      commitMcdMutation(
+        state,
+        (mcd) => ({
+          ...mcd,
+          constraints: (mcd.constraints ?? []).filter((cst) => cst.id !== id),
+        }),
+        {
+          nextSelection:
+            state.selection?.kind === "constraint" && state.selection.id === id
+              ? null
+              : state.selection,
+        },
+      ),
+    ),
+
+  addGroup: (position) => {
+    const id = makeId("grp");
+    set((state) => {
+      const count = state.project.mcd.groups.length + 1;
+      const defaultPos: Position = position ?? {
+        x: 60 + ((count - 1) % 3) * 80,
+        y: 60 + Math.floor((count - 1) / 3) * 80,
+      };
+      const newGroup: McdGroup = {
+        id,
+        name: `Zone ${count}`,
+        position: defaultPos,
+        width: 380,
+        height: 260,
+        color: "indigo",
+      };
+      return commitMcdMutation(
+        state,
+        (mcd) => ({
+          ...mcd,
+          groups: [...mcd.groups, newGroup],
+        }),
+        { nextSelection: { kind: "group", id } },
+      );
+    });
+    return id;
+  },
+
+  updateGroup: (id, patch) =>
+    set((state) =>
+      commitMcdMutation(state, (mcd) => ({
+        ...mcd,
+        groups: mcd.groups.map((grp) =>
+          grp.id === id ? { ...grp, ...patch } : grp,
+        ),
+      })),
+    ),
+
+  resizeGroup: (id, position, width, height, commitHistory = false) =>
+    set((state) =>
+      commitMcdMutation(
+        state,
+        (mcd) => ({
+          ...mcd,
+          groups: mcd.groups.map((grp) =>
+            grp.id === id
+              ? {
+                  ...grp,
+                  position,
+                  width: Math.max(180, Math.round(width)),
+                  height: Math.max(120, Math.round(height)),
+                }
+              : grp,
+          ),
+        }),
+        { skipHistory: !commitHistory },
+      ),
+    ),
+
+  deleteGroup: (id) =>
+    set((state) =>
+      commitMcdMutation(
+        state,
+        (mcd) => ({
+          ...mcd,
+          groups: mcd.groups.filter((grp) => grp.id !== id),
+        }),
+        {
+          nextSelection:
+            state.selection?.kind === "group" && state.selection.id === id
+              ? null
+              : state.selection,
+        },
+      ),
+    ),
+
   moveNodePosition: (kind, id, position, commitHistory = false) =>
     set((state) =>
       commitMcdMutation(
@@ -1217,6 +1565,90 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
               associations: mcd.associations.map((a) =>
                 a.id === id ? { ...a, position, manualPosition: true } : a,
               ),
+            };
+          }
+          if (kind === "constraint") {
+            return {
+              ...mcd,
+              constraints: (mcd.constraints ?? []).map((cst) =>
+                cst.id === id ? { ...cst, position } : cst,
+              ),
+            };
+          }
+          if (kind === "group") {
+            const prevGroup = mcd.groups.find((g) => g.id === id);
+            if (!prevGroup) return mcd;
+            const dx = position.x - prevGroup.position.x;
+            const dy = position.y - prevGroup.position.y;
+
+            const isCenterInside = (cx: number, cy: number) =>
+              cx >= prevGroup.position.x &&
+              cx <= prevGroup.position.x + prevGroup.width &&
+              cy >= prevGroup.position.y &&
+              cy <= prevGroup.position.y + prevGroup.height;
+
+            const movedEntityIds = new Set<string>();
+            const nextEntities = mcd.entities.map((e) => {
+              const estHeight = 40 + Math.max(1, e.attributes.length) * 28;
+              if (isCenterInside(e.position.x + 115, e.position.y + estHeight / 2)) {
+                movedEntityIds.add(e.id);
+                return {
+                  ...e,
+                  position: { x: e.position.x + dx, y: e.position.y + dy },
+                };
+              }
+              return e;
+            });
+
+            const nextAssociations = mcd.associations.map((assoc) => {
+              if (assoc.manualPosition) {
+                if (isCenterInside(assoc.position.x + 56, assoc.position.y + 22)) {
+                  return {
+                    ...assoc,
+                    position: {
+                      x: assoc.position.x + dx,
+                      y: assoc.position.y + dy,
+                    },
+                  };
+                }
+                return assoc;
+              }
+              if (assoc.links.some((l) => movedEntityIds.has(l.entityId))) {
+                return {
+                  ...assoc,
+                  position: computeAssociationAutoPosition(assoc, nextEntities),
+                };
+              }
+              return assoc;
+            });
+
+            const nextInheritances = mcd.inheritances.map((inh) =>
+              isCenterInside(inh.position.x + 28, inh.position.y + 26)
+                ? {
+                    ...inh,
+                    position: { x: inh.position.x + dx, y: inh.position.y + dy },
+                  }
+                : inh,
+            );
+
+            const nextConstraints = (mcd.constraints ?? []).map((cst) =>
+              isCenterInside(cst.position.x + 28, cst.position.y + 20)
+                ? {
+                    ...cst,
+                    position: { x: cst.position.x + dx, y: cst.position.y + dy },
+                  }
+                : cst,
+            );
+
+            return {
+              ...mcd,
+              groups: mcd.groups.map((g) =>
+                g.id === id ? { ...g, position } : g,
+              ),
+              entities: nextEntities,
+              associations: nextAssociations,
+              inheritances: nextInheritances,
+              constraints: nextConstraints,
             };
           }
           return {
@@ -1310,6 +1742,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         get().toggleInheritanceChild(target.id, source.id);
       }
       get().setSelection({ kind: "inheritance", id: target.id });
+    } else if (source.kind === "constraint" && target.kind === "association") {
+      const cst = (get().project.mcd.constraints ?? []).find(
+        (c) => c.id === source.id,
+      );
+      if (cst && !cst.associationIds.includes(target.id)) {
+        get().toggleConstraintAssociation(source.id, target.id);
+      }
+      get().setSelection({ kind: "constraint", id: source.id });
+    } else if (source.kind === "association" && target.kind === "constraint") {
+      const cst = (get().project.mcd.constraints ?? []).find(
+        (c) => c.id === target.id,
+      );
+      if (cst && !cst.associationIds.includes(source.id)) {
+        get().toggleConstraintAssociation(target.id, source.id);
+      }
+      get().setSelection({ kind: "constraint", id: target.id });
     }
   },
 

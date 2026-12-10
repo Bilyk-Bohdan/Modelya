@@ -1,6 +1,6 @@
 [package]
 name = "modelya"
-version = "1.0.0"
+version = "2.0.0"
 description = "Application desktop open-source (macOS & Windows) d'édition de schémas Merise (MCD, MLD, SQL) sans limite d'entités."
 authors = ["Bilyk-Bohdan"]
 license = "MIT"

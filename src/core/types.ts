@@ -131,6 +131,31 @@ export interface McdInheritance {
   position: Position;
 }
 
+/**
+ * Inter-association logical constraints (Merise + Informatics):
+ * - "XOR": exclusive OR — exactly one of the linked associations must hold
+ * - "OR": inclusive OR (Totality) — at least one linked association must hold
+ * - "AND": simultaneity — all linked associations must hold together (all or none)
+ * - "EXCLUSION": at most one linked association may hold (NAND / mutual exclusion)
+ * - "INCLUSION": implication (source => target) — participating in source implies participating in target
+ */
+export type LogicalConstraintOperator =
+  | "XOR"
+  | "OR"
+  | "AND"
+  | "EXCLUSION"
+  | "INCLUSION";
+
+export interface McdConstraint {
+  id: string;
+  operator: LogicalConstraintOperator;
+  associationIds: string[];
+  /** Used when operator === "INCLUSION" to designate the source (implying) association */
+  sourceAssociationId?: string;
+  position: Position;
+  comment?: string;
+}
+
 export interface McdGroup {
   id: string;
   name: string;
@@ -146,6 +171,7 @@ export interface McdModel {
   associations: McdAssociation[];
   inheritances: McdInheritance[];
   groups: McdGroup[];
+  constraints?: McdConstraint[];
 }
 
 export type ReferentialAction =
@@ -240,6 +266,12 @@ export interface MldForeignKey {
   onUpdate: ReferentialAction;
 }
 
+export interface MldCheckConstraint {
+  name: string;
+  expression: string;
+  comment?: string;
+}
+
 export interface MldTable {
   id: string;
   sourceKind: "entity" | "association";
@@ -250,11 +282,14 @@ export interface MldTable {
   primaryKey: string[];
   foreignKeys: MldForeignKey[];
   indexes: MldIndexSpec[];
+  checkConstraints?: MldCheckConstraint[];
   comment?: string;
 }
 
 export interface MldModel {
   tables: MldTable[];
+  /** Logical constraints that span multiple tables (e.g. N-N) and should be enforced via triggers */
+  constraintNotes?: string[];
 }
 
 /* ============================================================================
@@ -267,7 +302,8 @@ export type DiagnosticTargetKind =
   | "project"
   | "entity"
   | "association"
-  | "inheritance";
+  | "inheritance"
+  | "constraint";
 
 export interface ValidationDiagnostic {
   id: string;

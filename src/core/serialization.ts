@@ -24,6 +24,7 @@ export function createEmptyMcd(): McdModel {
     associations: [],
     inheritances: [],
     groups: [],
+    constraints: [],
   };
 }
 
@@ -94,12 +95,13 @@ export function deserializeProject(raw: string): DeserializeProjectResult {
     !Array.isArray(mcdRaw.entities) ||
     !Array.isArray(mcdRaw.associations) ||
     (mcdRaw.inheritances !== undefined && !Array.isArray(mcdRaw.inheritances)) ||
-    (mcdRaw.groups !== undefined && !Array.isArray(mcdRaw.groups))
+    (mcdRaw.groups !== undefined && !Array.isArray(mcdRaw.groups)) ||
+    (mcdRaw.constraints !== undefined && !Array.isArray(mcdRaw.constraints))
   ) {
     return {
       ok: false,
       error:
-        "Les collections MCD (entities, associations, inheritances, groups) sont invalides.",
+        "Les collections MCD (entities, associations, inheritances, groups, constraints) sont invalides.",
     };
   }
 
@@ -120,6 +122,9 @@ export function deserializeProject(raw: string): DeserializeProjectResult {
       associations: mcdRaw.associations as McdModel["associations"],
       inheritances: (mcdRaw.inheritances ?? []) as McdModel["inheritances"],
       groups: (mcdRaw.groups ?? []) as McdModel["groups"],
+      constraints: (mcdRaw.constraints ?? []) as NonNullable<
+        McdModel["constraints"]
+      >,
     },
     mldOptions: {
       ...defaultOptions,

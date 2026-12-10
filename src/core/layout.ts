@@ -244,10 +244,33 @@ export function computeMcdAutoLayout(mcd: McdModel): McdModel {
     };
   });
 
+  const assocPositionMap = new Map(
+    associations.map((a) => [a.id, a.position]),
+  );
+
+  const constraints = (mcd.constraints ?? []).map((cst, idx) => {
+    const linked = cst.associationIds
+      .map((id) => assocPositionMap.get(id))
+      .filter((p): p is Position => p !== undefined);
+    if (linked.length === 0) {
+      return {
+        ...cst,
+        position: { x: START_X + idx * 110, y: baseGridY + ROW_GAP * 2 + 80 },
+      };
+    }
+    const avgX = linked.reduce((sum, p) => sum + p.x, 0) / linked.length;
+    const avgY = linked.reduce((sum, p) => sum + p.y, 0) / linked.length;
+    return {
+      ...cst,
+      position: { x: Math.round(avgX + 24), y: Math.round(avgY + 62) },
+    };
+  });
+
   return {
     ...mcd,
     entities,
     associations,
     inheritances,
+    constraints,
   };
 }

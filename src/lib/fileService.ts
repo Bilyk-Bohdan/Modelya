@@ -172,3 +172,62 @@ export async function openModelyaFile(): Promise<OpenModelyaResult> {
     fileName: file.name,
   };
 }
+
+interface TauriOpenedFilePayload {
+  path: string;
+  content: string;
+}
+
+function parseOpenedPayload(
+  payload: TauriOpenedFilePayload,
+): OpenModelyaResult {
+  const parsed = deserializeProject(payload.content);
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.error };
+  }
+  return {
+    ok: true,
+    project: parsed.project,
+    filePath: payload.path,
+    fileName: extractFileName(payload.path),
+  };
+}
+
+/**
+ * Loads a `.modelya` file passed at app launch (Finder / Explorer double-click)
+ * and subscribes to live macOS file-open events while Modelya is already running.
+ */
+export async function initTauriFileOpenListener(
+  onFileOpened: (result: NonNullable<OpenModelyaResult>) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {};
+  }
+
+  try {
+    const [{ invoke }, { listen }] = await Promise.all([
+      import("@tauri-apps/api/core"),
+      import("@tauri-apps/api/event"),
+    ]);
+
+    const initial = await invoke<TauriOpenedFilePayload | null>(
+      "take_initial_open_file",
+    );
+    if (initial) {
+      const parsed = parseOpenedPayload(initial);
+      if (parsed) onFileOpened(parsed);
+    }
+
+    const unlisten = await listen<TauriOpenedFilePayload>(
+      "modelya://open-file",
+      (event) => {
+        const parsed = parseOpenedPayload(event.payload);
+        if (parsed) onFileOpened(parsed);
+      },
+    );
+
+    return unlisten;
+  } catch {
+    return () => {};
+  }
+}

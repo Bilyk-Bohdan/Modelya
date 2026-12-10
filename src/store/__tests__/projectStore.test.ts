@@ -207,4 +207,58 @@ describe("projectStore (CRUD MCD, connexions, undo/redo, multi-onglets, autosave
     useProjectStore.getState().closeTab(firstTabId);
     expect(useProjectStore.getState().showWelcome).toBe(true);
   });
+
+  it("gère les contraintes logiques, les zones visuelles (déplacement groupé) et la duplication", () => {
+    const e1 = useProjectStore.getState().addEntity({ x: 60, y: 60 });
+    const e2 = useProjectStore.getState().addEntity({ x: 320, y: 60 });
+    const a1 = useProjectStore.getState().addAssociation({ x: 200, y: 120 });
+    const a2 = useProjectStore.getState().addAssociation({ x: 200, y: 220 });
+
+    // Contrainte logique + connexion par poignées + nettoyage lors de suppression d'association
+    const cstId = useProjectStore
+      .getState()
+      .addConstraint({ x: 200, y: 170 }, "XOR");
+    useProjectStore
+      .getState()
+      .connectCanvasNodes(`constraint:${cstId}`, `association:${a1}`);
+    useProjectStore
+      .getState()
+      .connectCanvasNodes(`association:${a2}`, `constraint:${cstId}`);
+
+    expect(
+      useProjectStore.getState().project.mcd.constraints?.[0].associationIds,
+    ).toEqual([a2, a1]);
+
+    // Duplication d'entité
+    useProjectStore.getState().setSelection({ kind: "entity", id: e1 });
+    useProjectStore.getState().duplicateSelection();
+    expect(useProjectStore.getState().project.mcd.entities).toHaveLength(3);
+    expect(useProjectStore.getState().project.mcd.entities[2].name).toContain(
+      "(copie)",
+    );
+
+    // Zone visuelle englobant e1 et e2 : déplacer la zone translate les entités dedans
+    const grpId = useProjectStore.getState().addGroup({ x: 0, y: 0 });
+    useProjectStore
+      .getState()
+      .resizeGroup(grpId, { x: 0, y: 0 }, 600, 300, true);
+    const e2Before = useProjectStore
+      .getState()
+      .project.mcd.entities.find((e) => e.id === e2)!.position;
+
+    useProjectStore
+      .getState()
+      .moveNodePosition("group", grpId, { x: 100, y: 50 }, true);
+
+    const e2After = useProjectStore
+      .getState()
+      .project.mcd.entities.find((e) => e.id === e2)!.position;
+    expect(e2After).toEqual({ x: e2Before.x + 100, y: e2Before.y + 50 });
+
+    // Supprimer une association la retire proprement de la contrainte
+    useProjectStore.getState().deleteAssociation(a1);
+    expect(
+      useProjectStore.getState().project.mcd.constraints?.[0].associationIds,
+    ).toEqual([a2]);
+  });
 });

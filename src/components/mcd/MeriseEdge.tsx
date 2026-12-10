@@ -10,15 +10,20 @@ import {
 import { useUiStore } from "@/store/uiStore";
 
 export interface MeriseEdgeData extends Record<string, unknown> {
-  kind: "association-link" | "inheritance-parent" | "inheritance-child";
+  kind:
+    | "association-link"
+    | "inheritance-parent"
+    | "inheritance-child"
+    | "constraint-link";
   cardinalityLabel?: string;
   role?: string;
   isRelativeIdentifier?: boolean;
+  isInclusionTarget?: boolean;
   /** Offset along the source node border (px) when multiple edges share the same side */
   sourceBorderOffset?: number;
   /** Offset along the target node border (px) when multiple edges share the same side */
   targetBorderOffset?: number;
-  ownerKind: "association" | "inheritance";
+  ownerKind: "association" | "inheritance" | "constraint";
   ownerId: string;
 }
 
@@ -64,6 +69,7 @@ function MeriseEdgeComponent({
   sourcePosition,
   targetPosition,
   selected,
+  markerEnd,
   data,
 }: EdgeProps<MeriseFlowEdge>) {
   const edgeRoutingStyle = useUiStore((state) => state.edgeRoutingStyle);
@@ -105,27 +111,36 @@ function MeriseEdgeComponent({
 
   const isInheritance =
     data?.kind === "inheritance-parent" || data?.kind === "inheritance-child";
+  const isConstraint = data?.kind === "constraint-link";
   const isRelative = Boolean(data?.isRelativeIdentifier);
 
   const strokeColor = selected
     ? "var(--accent)"
-    : isInheritance
-      ? "var(--merise-inheritance)"
-      : isRelative
-        ? "var(--merise-pk)"
-        : "var(--text-muted)";
+    : isConstraint
+      ? "var(--merise-error)"
+      : isInheritance
+        ? "var(--merise-inheritance)"
+        : isRelative
+          ? "var(--merise-pk)"
+          : "var(--text-muted)";
+
+  const dashArray = isConstraint
+    ? "6 4"
+    : data?.kind === "inheritance-child"
+      ? "5 4"
+      : undefined;
 
   return (
     <>
       <BaseEdge
         id={id}
         path={edgePath}
+        markerEnd={markerEnd}
         interactionWidth={18}
         style={{
           stroke: strokeColor,
-          strokeWidth: selected ? 2 : isInheritance ? 1.6 : 1.4,
-          strokeDasharray:
-            data?.kind === "inheritance-child" ? "5 4" : undefined,
+          strokeWidth: selected ? 2 : isConstraint || isInheritance ? 1.6 : 1.4,
+          strokeDasharray: dashArray,
         }}
       />
 

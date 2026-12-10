@@ -9,6 +9,7 @@ import {
   type WorkspaceView,
 } from "@/core";
 import { saveBinaryFile, saveTextFile } from "@/lib/fileService";
+import { buildPdfFromJpeg } from "@/lib/pdfBuilder";
 import type { ResolvedTheme } from "@/lib/theme";
 import type { EdgeRoutingStyle } from "@/store/uiStore";
 
@@ -54,7 +55,15 @@ export async function exportDiagramAsSvg(
   });
 }
 
-async function svgToPngBytes(svgMarkup: string, scale = 2): Promise<Uint8Array> {
+async function rasterizeSvg(
+  svgMarkup: string,
+  options: {
+    scale: number;
+    mimeType: "image/png" | "image/jpeg";
+    quality?: number;
+    backgroundHex?: string;
+  },
+): Promise<{ bytes: Uint8Array; pixelWidth: number; pixelHeight: number }> {
   const widthMatch = svgMarkup.match(/width="(\d+)"/);
   const heightMatch = svgMarkup.match(/height="(\d+)"/);
   const width = widthMatch ? Number(widthMatch[1]) : 1200;
@@ -70,28 +79,38 @@ async function svgToPngBytes(svgMarkup: string, scale = 2): Promise<Uint8Array> 
       const image = new Image();
       image.onload = () => resolve(image);
       image.onerror = () =>
-        reject(new Error("Impossible de rasteriser le SVG en PNG."));
+        reject(new Error("Impossible de rasteriser le SVG."));
       image.src = url;
     });
 
+    const pixelWidth = Math.round(width * options.scale);
+    const pixelHeight = Math.round(height * options.scale);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       throw new Error("Contexte Canvas 2D indisponible.");
     }
-    ctx.scale(scale, scale);
+    if (options.backgroundHex) {
+      ctx.fillStyle = options.backgroundHex;
+      ctx.fillRect(0, 0, pixelWidth, pixelHeight);
+    }
+    ctx.scale(options.scale, options.scale);
     ctx.drawImage(img, 0, 0, width, height);
 
-    const pngBlob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, options.mimeType, options.quality),
     );
-    if (!pngBlob) {
-      throw new Error("Échec de la génération du fichier PNG.");
+    if (!blob) {
+      throw new Error("Échec de la génération de l'image.");
     }
-    const buffer = await pngBlob.arrayBuffer();
-    return new Uint8Array(buffer);
+    const buffer = await blob.arrayBuffer();
+    return {
+      bytes: new Uint8Array(buffer),
+      pixelWidth,
+      pixelHeight,
+    };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -101,7 +120,10 @@ export async function exportDiagramAsPng(
   params: DiagramExportParams,
 ): Promise<boolean> {
   const { svg, suffix } = buildDiagramSvg(params);
-  const bytes = await svgToPngBytes(svg, 2);
+  const { bytes } = await rasterizeSvg(svg, {
+    scale: 2,
+    mimeType: "image/png",
+  });
   const baseName = normalizeIdentifier(params.project.name, true);
   return saveBinaryFile({
     bytes,
@@ -112,39 +134,36 @@ export async function exportDiagramAsPng(
   });
 }
 
-export function exportDiagramAsPdf(params: DiagramExportParams): boolean {
+export async function exportDiagramAsPdf(
+  params: DiagramExportParams,
+): Promise<boolean> {
   const { svg, suffix } = buildDiagramSvg(params);
-  const printWindow = window.open("", "_blank", "noopener,noreferrer");
-  if (!printWindow) {
-    return false;
-  }
+  const backgroundHex = params.theme === "dark" ? "#0C0D10" : "#FFFFFF";
+  const { bytes: jpegBytes, pixelWidth, pixelHeight } = await rasterizeSvg(
+    svg,
+    {
+      scale: 2,
+      mimeType: "image/jpeg",
+      quality: 0.96,
+      backgroundHex,
+    },
+  );
 
-  const html = `<!doctype html>
-<html lang="fr">
-  <head>
-    <meta charset="UTF-8" />
-    <title>${params.project.name} — ${suffix.toUpperCase()}</title>
-    <style>
-      @page { size: landscape; margin: 12mm; }
-      html, body { margin: 0; padding: 0; background: ${params.theme === "dark" ? "#0C0D10" : "#FFFFFF"}; }
-      body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; font-family: Inter, -apple-system, sans-serif; }
-      svg { max-width: 100%; max-height: 92vh; height: auto; width: auto; }
-    </style>
-  </head>
-  <body>
-    ${svg}
-    <script>
-      window.onload = function () {
-        setTimeout(function () { window.print(); }, 150);
-      };
-    </script>
-  </body>
-</html>`;
+  const pdfBytes = buildPdfFromJpeg({
+    jpegBytes,
+    pixelWidth,
+    pixelHeight,
+    backgroundHex,
+  });
 
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
-  return true;
+  const baseName = normalizeIdentifier(params.project.name, true);
+  return saveBinaryFile({
+    bytes: pdfBytes,
+    defaultFileName: `${baseName}_${suffix}.pdf`,
+    mimeType: "application/pdf",
+    filterName: "Document PDF",
+    extensions: ["pdf"],
+  });
 }
 
 export async function exportProjectAsSql(params: {

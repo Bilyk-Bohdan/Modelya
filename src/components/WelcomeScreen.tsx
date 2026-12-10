@@ -6,6 +6,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { PROJECT_TEMPLATES, type ProjectTemplateMeta } from "@/core";
+import { useT } from "@/lib/i18n";
 
 interface WelcomeScreenProps {
   hasOpenTabs: boolean;
@@ -22,9 +23,10 @@ export function WelcomeScreen({
   onSelectTemplate,
   onResume,
 }: WelcomeScreenProps) {
+  const { tr } = useT();
   return (
     <section
-      aria-label="Écran d'accueil Modelya"
+      aria-label={tr("Écran d'accueil Modelya", "Modelya Welcome Screen")}
       className="flex h-full w-full items-center justify-center overflow-y-auto bg-canvas p-6"
     >
       <div className="w-full max-w-3xl space-y-6">
@@ -41,12 +43,14 @@ export function WelcomeScreen({
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full border border-accent-border bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
                   <InfinityIcon className="h-3 w-3" />
-                  Sans limite d&apos;entités
+                  {tr("Sans limite d'entités", "Unlimited entities")}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-secondary">
-                Éditeur Merise open-source — MCD, MLD synchronisé en temps réel
-                et export SQL multi-dialectes.
+                {tr(
+                  "Éditeur Merise open-source — MCD, MLD synchronisé en temps réel et export SQL multi-dialectes.",
+                  "Open-source Merise editor — MCD, real-time synced MLD, and multi-dialect SQL export.",
+                )}
               </p>
             </div>
           </div>
@@ -57,7 +61,7 @@ export function WelcomeScreen({
               onClick={onResume}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover"
             >
-              Reprendre l&apos;espace de travail
+              {tr("Reprendre l'espace de travail", "Resume workspace")}
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
@@ -75,10 +79,13 @@ export function WelcomeScreen({
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">
-                Nouveau schéma vide
+                {tr("Nouveau schéma vide", "New blank schema")}
               </p>
               <p className="mt-0.5 text-xs text-secondary">
-                Démarrer un MCD vierge au format ouvert .modelya
+                {tr(
+                  "Démarrer un MCD vierge au format ouvert .modelya",
+                  "Start a blank MCD in the open .modelya format",
+                )}
               </p>
             </div>
           </button>
@@ -93,10 +100,13 @@ export function WelcomeScreen({
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">
-                Ouvrir un fichier .modelya
+                {tr("Ouvrir un fichier .modelya", "Open a .modelya file")}
               </p>
               <p className="mt-0.5 text-xs text-secondary">
-                Charger un projet existant (JSON lisible et Git-friendly)
+                {tr(
+                  "Charger un projet existant (JSON lisible et Git-friendly)",
+                  "Load an existing project (human-readable, Git-friendly JSON)",
+                )}
               </p>
             </div>
           </button>
@@ -106,7 +116,10 @@ export function WelcomeScreen({
         <div className="space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted uppercase">
             <Sparkles className="h-3.5 w-3.5 text-accent" />
-            Modèles d&apos;exemple prêts à l&apos;emploi
+            {tr(
+              "Modèles d'exemple prêts à l'emploi",
+              "Ready-to-use example templates",
+            )}
           </div>
 
           <div className="grid gap-3 md:grid-cols-3">

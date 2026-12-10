@@ -5,6 +5,7 @@ import {
   type AttributeDataType,
   type McdAttribute,
 } from "@/core";
+import { useT } from "@/lib/i18n";
 
 interface QuickAttributeFormProps {
   allowPrimaryKey: boolean;
@@ -17,6 +18,7 @@ export function QuickAttributeForm({
   onAdd,
   onClose,
 }: QuickAttributeFormProps) {
+  const { tr } = useT();
   const [name, setName] = useState("");
   const [type, setType] = useState<AttributeDataType>("VARCHAR");
   const [length, setLength] = useState<string>("100");
@@ -63,24 +65,27 @@ export function QuickAttributeForm({
     >
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">
-          Nouvel attribut
+          {tr("Nouvel attribut", "New attribute")}
         </span>
         <button
           type="button"
           onClick={onClose}
           className="text-[11px] text-muted hover:text-foreground"
         >
-          Fermer
+          {tr("Fermer", "Close")}
         </button>
       </div>
 
       <input
         type="text"
         autoFocus
-        aria-label="Nom du nouvel attribut"
+        aria-label={tr("Nom du nouvel attribut", "New attribute name")}
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="Nom de l'attribut (ex. email)"
+        placeholder={tr(
+          "Nom de l'attribut (ex. email)",
+          "Attribute name (e.g. email)",
+        )}
         className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
       />
 
@@ -155,7 +160,7 @@ export function QuickAttributeForm({
             }
           >
             <KeyRound className="h-3 w-3" />
-            Clé primaire
+            {tr("Clé primaire", "Primary key")}
           </button>
         )}
 
@@ -170,7 +175,7 @@ export function QuickAttributeForm({
               : "border-border-subtle bg-subtle text-secondary hover:text-foreground"
           } disabled:opacity-60`}
         >
-          Non nul
+          {tr("Non nul", "Not null")}
         </button>
 
         <button
@@ -197,7 +202,7 @@ export function QuickAttributeForm({
                 : "border-border-subtle bg-subtle text-secondary hover:text-foreground"
             }`}
           >
-            Auto-incrément
+            {tr("Auto-incrément", "Auto-increment")}
           </button>
         )}
       </div>
@@ -208,7 +213,7 @@ export function QuickAttributeForm({
         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
       >
         <Plus className="h-3.5 w-3.5" />
-        Ajouter l&apos;attribut
+        {tr("Ajouter l'attribut", "Add attribute")}
       </button>
     </form>
   );

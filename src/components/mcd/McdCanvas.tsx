@@ -4,6 +4,7 @@ import {
   BackgroundVariant,
   ConnectionMode,
   Controls,
+  MarkerType,
   MiniMap,
   Panel,
   ReactFlow,
@@ -25,6 +26,7 @@ import {
   type Position,
   type ValidationDiagnostic,
 } from "@/core";
+import { useT } from "@/lib/i18n";
 import type { ResolvedTheme } from "@/lib/theme";
 import {
   useProjectStore,
@@ -33,18 +35,28 @@ import {
 } from "@/store/projectStore";
 import { useUiStore } from "@/store/uiStore";
 import { AssociationNode, type AssociationFlowNode } from "./AssociationNode";
+import { ConstraintNode, type ConstraintFlowNode } from "./ConstraintNode";
+import { ContextMenu, type CanvasContextMenuState } from "./ContextMenu";
 import { EntityNode, type EntityFlowNode } from "./EntityNode";
+import { GroupNode, type GroupFlowNode } from "./GroupNode";
 import { InheritanceNode, type InheritanceFlowNode } from "./InheritanceNode";
 import { McdToolbar } from "./McdToolbar";
 import { MeriseEdge, type MeriseFlowEdge } from "./MeriseEdge";
 import { QuickSearchModal } from "./QuickSearchModal";
 
-type McdCanvasNode = EntityFlowNode | AssociationFlowNode | InheritanceFlowNode;
+type McdCanvasNode =
+  | EntityFlowNode
+  | AssociationFlowNode
+  | InheritanceFlowNode
+  | ConstraintFlowNode
+  | GroupFlowNode;
 
 const NODE_TYPES = {
   mcdEntity: EntityNode,
   mcdAssociation: AssociationNode,
   mcdInheritance: InheritanceNode,
+  mcdConstraint: ConstraintNode,
+  mcdGroup: GroupNode,
 };
 
 const EDGE_TYPES = {
@@ -79,6 +91,12 @@ function parseNodeId(
   if (nodeId.startsWith("inheritance:")) {
     return { kind: "inheritance", id: nodeId.slice("inheritance:".length) };
   }
+  if (nodeId.startsWith("constraint:")) {
+    return { kind: "constraint", id: nodeId.slice("constraint:".length) };
+  }
+  if (nodeId.startsWith("group:")) {
+    return { kind: "group", id: nodeId.slice("group:".length) };
+  }
   return null;
 }
 
@@ -104,6 +122,7 @@ function McdCanvasInner({
   diagnostics,
   focusRequest,
 }: McdCanvasInnerProps) {
+  const { tr } = useT();
   const {
     project,
     selection,
@@ -111,12 +130,16 @@ function McdCanvasInner({
     future,
     setSelection,
     deleteSelection,
+    duplicateSelection,
     undo,
     redo,
     recordHistorySnapshot,
     addEntity,
     addAssociation,
     addInheritance,
+    addConstraint,
+    addGroup,
+    resetAssociationPosition,
     moveNodePosition,
     connectCanvasNodes,
     autoLayoutMcd,
@@ -125,6 +148,8 @@ function McdCanvasInner({
   const { edgeRoutingStyle, setEdgeRoutingStyle } = useUiStore();
   const { getNodes, setCenter, screenToFlowPosition, fitView } = useReactFlow();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [contextMenu, setContextMenu] =
+    useState<CanvasContextMenuState | null>(null);
 
   const getNodeRects = useCallback((): Array<
     NodeRect & { nodeType: string }
@@ -135,13 +160,21 @@ function McdCanvasInner({
           ? 240
           : n.type === "mcdInheritance"
             ? 56
-            : 140;
+            : n.type === "mcdConstraint"
+              ? 60
+              : n.type === "mcdGroup"
+                ? 360
+                : 140;
       const fallbackHeight =
         n.type === "mcdEntity"
           ? 160
           : n.type === "mcdInheritance"
             ? 44
-            : 36;
+            : n.type === "mcdConstraint"
+              ? 36
+              : n.type === "mcdGroup"
+                ? 260
+                : 36;
       return {
         id: n.id,
         nodeType: n.type ?? "mcdEntity",
@@ -192,6 +225,12 @@ function McdCanvasInner({
         return;
       }
 
+      if (mod && event.key.toLowerCase() === "d" && selection) {
+        event.preventDefault();
+        duplicateSelection();
+        return;
+      }
+
       if (
         (event.key === "Delete" || event.key === "Backspace") &&
         selection
@@ -203,7 +242,7 @@ function McdCanvasInner({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selection, undo, redo, deleteSelection]);
+  }, [selection, undo, redo, deleteSelection, duplicateSelection]);
 
   const diagCounts = useMemo(() => {
     const map = new Map<string, { errors: number; warnings: number }>();
@@ -233,6 +272,19 @@ function McdCanvasInner({
   const nodes = useMemo<McdCanvasNode[]>(() => {
     const list: McdCanvasNode[] = [];
 
+    // 1. Zones visuelles en arrière-plan (zIndex négatif)
+    for (const group of project.mcd.groups) {
+      list.push({
+        id: `group:${group.id}`,
+        type: "mcdGroup",
+        position: group.position,
+        zIndex: -1,
+        style: { width: group.width, height: group.height },
+        selected: selection?.kind === "group" && selection.id === group.id,
+        data: { group },
+      });
+    }
+
     for (const entity of project.mcd.entities) {
       const counts = diagCounts.get(`entity:${entity.id}`) ?? {
         errors: 0,
@@ -242,6 +294,7 @@ function McdCanvasInner({
         id: `entity:${entity.id}`,
         type: "mcdEntity",
         position: entity.position,
+        zIndex: 2,
         selected:
           selection?.kind === "entity" && selection.id === entity.id,
         data: {
@@ -262,6 +315,7 @@ function McdCanvasInner({
         id: `association:${assoc.id}`,
         type: "mcdAssociation",
         position: assoc.position,
+        zIndex: 2,
         selected:
           selection?.kind === "association" && selection.id === assoc.id,
         data: {
@@ -281,11 +335,32 @@ function McdCanvasInner({
         id: `inheritance:${inh.id}`,
         type: "mcdInheritance",
         position: inh.position,
+        zIndex: 2,
         selected:
           selection?.kind === "inheritance" && selection.id === inh.id,
         data: {
           inheritance: inh,
           errorCount: counts.errors,
+        },
+      });
+    }
+
+    for (const cst of project.mcd.constraints ?? []) {
+      const counts = diagCounts.get(`constraint:${cst.id}`) ?? {
+        errors: 0,
+        warnings: 0,
+      };
+      list.push({
+        id: `constraint:${cst.id}`,
+        type: "mcdConstraint",
+        position: cst.position,
+        zIndex: 2,
+        selected:
+          selection?.kind === "constraint" && selection.id === cst.id,
+        data: {
+          constraint: cst,
+          errorCount: counts.errors,
+          warningCount: counts.warnings,
         },
       });
     }
@@ -451,6 +526,75 @@ function McdCanvasInner({
       }
     }
 
+    // Contraintes logiques inter-associations (lignes pointillées + flèche sur cible d'inclusion)
+    const assocMap = new Map(project.mcd.associations.map((a) => [a.id, a]));
+    for (const cst of project.mcd.constraints ?? []) {
+      const cstSize = { width: 58, height: 36 };
+      const cstCenter = {
+        x: cst.position.x + cstSize.width / 2,
+        y: cst.position.y + cstSize.height / 2,
+      };
+      const isSelected =
+        selection?.kind === "constraint" && selection.id === cst.id;
+
+      for (const assocId of cst.associationIds) {
+        const assoc = assocMap.get(assocId);
+        if (!assoc) continue;
+        const assocSize = getAssocSize(assoc);
+        const assocCenter = {
+          x: assoc.position.x + assocSize.width / 2,
+          y: assoc.position.y + assocSize.height / 2,
+        };
+        const { sourceHandle, targetHandle } = chooseBestHandles(
+          cstCenter,
+          assocCenter,
+        );
+        const edgeId = `edge:cst:${cst.id}:${assocId}`;
+        const isInclusionTarget =
+          cst.operator === "INCLUSION" &&
+          Boolean(cst.sourceAssociationId) &&
+          assocId !== cst.sourceAssociationId;
+
+        anchorInputs.push({
+          id: edgeId,
+          sourceId: `constraint:${cst.id}`,
+          sourceSide: sourceHandle,
+          sourceCenter: cstCenter,
+          sourceSize: cstSize,
+          targetId: `association:${assocId}`,
+          targetSide: targetHandle,
+          targetCenter: assocCenter,
+          targetSize: assocSize,
+        });
+
+        rawEdges.push({
+          id: edgeId,
+          type: "meriseEdge",
+          source: `constraint:${cst.id}`,
+          target: `association:${assocId}`,
+          sourceHandle,
+          targetHandle,
+          selected: isSelected,
+          ...(isInclusionTarget
+            ? {
+                markerEnd: {
+                  type: MarkerType.ArrowClosed,
+                  width: 15,
+                  height: 15,
+                  color: isSelected ? "var(--accent)" : "var(--merise-error)",
+                },
+              }
+            : {}),
+          data: {
+            kind: "constraint-link",
+            isInclusionTarget,
+            ownerKind: "constraint",
+            ownerId: cst.id,
+          },
+        });
+      }
+    }
+
     const offsets = computeDistributedBorderOffsets(anchorInputs);
     return rawEdges.map((edge) => {
       const off = offsets.get(edge.id);
@@ -513,9 +657,10 @@ function McdCanvasInner({
         }
       }
 
-      // 1. All other nodes with adaptive directional padding
+      // 1. All other nodes with adaptive directional padding (exclude background groups)
       for (const r of rects) {
         if (r.id === draggedId) continue;
+        if (r.nodeType === "mcdGroup") continue;
         if (autoFollowAssocNodeIds.has(r.id)) continue;
 
         const isAssocVsEntity =
@@ -617,6 +762,15 @@ function McdCanvasInner({
         const parsed = parseNodeId(change.id);
         if (!parsed) continue;
 
+        if (parsed.kind === "group") {
+          const rounded = {
+            x: Math.round(change.position.x),
+            y: Math.round(change.position.y),
+          };
+          moveNodePosition("group", parsed.id, rounded, false);
+          continue;
+        }
+
         const selfRect = rectById.get(change.id);
         const obstacles = selfRect
           ? buildObstaclesForDrag(change.id, selfRect.nodeType, rects)
@@ -654,12 +808,74 @@ function McdCanvasInner({
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
+      setContextMenu(null);
       const parsed = parseNodeId(node.id);
       if (parsed) {
         setSelection(parsed);
       }
     },
     [setSelection],
+  );
+
+  const handlePaneContextMenu = useCallback(
+    (event: MouseEvent | React.MouseEvent) => {
+      event.preventDefault();
+      const flowPosition = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+      setContextMenu({
+        mode: "pane",
+        screenX: event.clientX,
+        screenY: event.clientY,
+        flowPosition: {
+          x: Math.round(flowPosition.x),
+          y: Math.round(flowPosition.y),
+        },
+      });
+    },
+    [screenToFlowPosition],
+  );
+
+  const handleNodeContextMenu = useCallback(
+    (event: React.MouseEvent, node: Node) => {
+      event.preventDefault();
+      const parsed = parseNodeId(node.id);
+      if (!parsed) return;
+      setSelection(parsed);
+
+      let label = "Élément";
+      let canResetPosition = false;
+      if (parsed.kind === "entity") {
+        label =
+          project.mcd.entities.find((e) => e.id === parsed.id)?.name ?? "Entité";
+      } else if (parsed.kind === "association") {
+        const assoc = project.mcd.associations.find((a) => a.id === parsed.id);
+        label = assoc?.name ?? "Association";
+        canResetPosition = Boolean(assoc?.manualPosition);
+      } else if (parsed.kind === "inheritance") {
+        label = "Héritage";
+      } else if (parsed.kind === "constraint") {
+        const cst = (project.mcd.constraints ?? []).find(
+          (c) => c.id === parsed.id,
+        );
+        label = cst ? `Contrainte ${cst.operator}` : "Contrainte";
+      } else if (parsed.kind === "group") {
+        label =
+          project.mcd.groups.find((g) => g.id === parsed.id)?.name ?? "Zone";
+      }
+
+      setContextMenu({
+        mode: "node",
+        screenX: event.clientX,
+        screenY: event.clientY,
+        selection: parsed,
+        label,
+        canDuplicate: parsed.kind !== "inheritance",
+        canResetPosition,
+      });
+    },
+    [project.mcd, setSelection],
   );
 
   const handleEdgeClick = useCallback(
@@ -715,7 +931,9 @@ function McdCanvasInner({
   const isEmpty =
     project.mcd.entities.length === 0 &&
     project.mcd.associations.length === 0 &&
-    project.mcd.inheritances.length === 0;
+    project.mcd.inheritances.length === 0 &&
+    project.mcd.groups.length === 0 &&
+    (project.mcd.constraints?.length ?? 0) === 0;
 
   return (
     <div className="relative h-full w-full">
@@ -726,11 +944,20 @@ function McdCanvasInner({
         edgeTypes={EDGE_TYPES}
         connectionMode={ConnectionMode.Loose}
         onNodesChange={handleNodesChange}
-        onNodeDragStart={() => recordHistorySnapshot()}
+        onNodeDragStart={() => {
+          setContextMenu(null);
+          recordHistorySnapshot();
+        }}
         onConnect={handleConnect}
         onNodeClick={handleNodeClick}
         onEdgeClick={handleEdgeClick}
-        onPaneClick={() => setSelection(null)}
+        onPaneClick={() => {
+          setContextMenu(null);
+          setSelection(null);
+        }}
+        onPaneContextMenu={handlePaneContextMenu}
+        onNodeContextMenu={handleNodeContextMenu}
+        onMoveStart={() => setContextMenu(null)}
         className={resolvedTheme}
         onlyRenderVisibleElements
         fitView
@@ -744,11 +971,13 @@ function McdCanvasInner({
           pannable
           zoomable
           nodeColor={(node) => {
+            if (node.type === "mcdGroup") return "transparent";
             if (node.type === "mcdEntity") return "var(--merise-entity)";
             if (node.type === "mcdAssociation")
               return "var(--merise-association)";
             if (node.type === "mcdInheritance")
               return "var(--merise-inheritance)";
+            if (node.type === "mcdConstraint") return "var(--merise-error)";
             return "var(--minimap-node)";
           }}
         />
@@ -765,9 +994,19 @@ function McdCanvasInner({
                 getViewportSpawnPosition(150, 44, "mcdAssociation"),
               )
             }
+            onAddConstraint={() =>
+              addConstraint(getViewportSpawnPosition(64, 40, "mcdConstraint"))
+            }
             onAddInheritance={() =>
               addInheritance(getViewportSpawnPosition(60, 44, "mcdInheritance"))
             }
+            onAddGroup={() => {
+              const raw = screenToFlowPosition({
+                x: window.innerWidth * 0.34,
+                y: window.innerHeight * 0.34,
+              });
+              addGroup({ x: Math.round(raw.x), y: Math.round(raw.y) });
+            }}
             onAutoLayout={handleAutoLayout}
             onOpenSearch={() => setSearchOpen(true)}
             onUndo={undo}
@@ -778,25 +1017,40 @@ function McdCanvasInner({
         </Panel>
       </ReactFlow>
 
+      <ContextMenu
+        menu={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onAddEntity={(pos) => addEntity(pos)}
+        onAddAssociation={(pos) => addAssociation(pos)}
+        onAddConstraint={(pos) => addConstraint(pos)}
+        onAddInheritance={(pos) => addInheritance(pos)}
+        onAddGroup={(pos) => addGroup(pos)}
+        onDuplicate={duplicateSelection}
+        onResetAssociationPosition={resetAssociationPosition}
+        onDelete={deleteSelection}
+      />
+
       {isEmpty && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
           <div className="pointer-events-auto max-w-sm rounded-xl border border-border bg-elevated/92 p-6 text-center shadow-float backdrop-blur-md">
             <p className="text-[11px] font-semibold tracking-wider text-accent uppercase">
-              MCD vide
+              {tr("MCD vide", "Empty MCD")}
             </p>
             <h2 className="mt-2 text-base font-semibold text-foreground">
-              Commencez votre schéma Merise
+              {tr("Commencez votre schéma Merise", "Start your Merise schema")}
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-secondary">
-              Ajoutez votre première entité via la barre d&apos;outils en haut à
-              gauche, ou survolez le bord d&apos;une entité pour tirer un lien.
+              {tr(
+                "Ajoutez votre première entité via la barre d'outils en haut à gauche, ou faites clic droit sur le canvas.",
+                "Add your first entity from the top-left toolbar, or right-click anywhere on the canvas.",
+              )}
             </p>
             <button
               type="button"
               onClick={() => addEntity({ x: 260, y: 180 })}
               className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent-hover"
             >
-              Créer une première entité
+              {tr("Créer une première entité", "Create first entity")}
             </button>
           </div>
         </div>

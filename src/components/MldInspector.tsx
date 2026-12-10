@@ -16,6 +16,7 @@ import type {
   Position,
   ReferentialAction,
 } from "@/core";
+import { useT } from "@/lib/i18n";
 import {
   useProjectStore,
   type EditorSelection,
@@ -32,6 +33,7 @@ export function MldInspector({
   onJumpToMcdSource,
   onFocusMldTable,
 }: MldInspectorProps) {
+  const { tr } = useT();
   const {
     project,
     selectedMldTableId,
@@ -96,7 +98,7 @@ export function MldInspector({
             className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
           >
             <ArrowLeft className="h-3 w-3" />
-            Tables MLD
+            {tr("Tables MLD", "MLD Tables")}
           </button>
 
           <button
@@ -105,7 +107,7 @@ export function MldInspector({
             className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-subtle px-2 py-1 text-[11px] font-medium text-accent hover:border-border hover:bg-hover"
           >
             <ExternalLink className="h-3 w-3" />
-            Éditer MCD
+            {tr("Éditer MCD", "Edit MCD")}
           </button>
         </div>
 
@@ -315,7 +317,7 @@ export function MldInspector({
   return (
     <div className="space-y-4">
       <h2 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-        Inspecteur MLD
+        {tr("Inspecteur MLD", "MLD Inspector")}
       </h2>
 
       <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-border-subtle bg-subtle p-2 text-center text-[11px]">
@@ -331,7 +333,9 @@ export function MldInspector({
         </div>
         <div className="rounded bg-surface py-1.5">
           <div className="font-semibold text-accent">{indexCount}</div>
-          <div className="text-[10px] text-muted">Index</div>
+          <div className="text-[10px] text-muted">
+            {tr("Index", "Indexes")}
+          </div>
         </div>
       </div>
 
@@ -339,11 +343,13 @@ export function MldInspector({
       <div className="space-y-2 rounded-lg border border-border-subtle bg-subtle p-3">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-secondary">
           <ListFilter className="h-3.5 w-3.5 text-accent" />
-          Options de dérivation
+          {tr("Options de dérivation", "Derivation options")}
         </div>
 
         <label className="block space-y-1 text-[11px]">
-          <span className="text-muted">ON DELETE par défaut</span>
+          <span className="text-muted">
+            {tr("ON DELETE par défaut", "Default ON DELETE")}
+          </span>
           <select
             aria-label="ON DELETE par défaut MLD"
             value={mldOptions.defaultOnDelete}
@@ -362,7 +368,9 @@ export function MldInspector({
         </label>
 
         <label className="block space-y-1 text-[11px]">
-          <span className="text-muted">ON UPDATE par défaut</span>
+          <span className="text-muted">
+            {tr("ON UPDATE par défaut", "Default ON UPDATE")}
+          </span>
           <select
             aria-label="ON UPDATE par défaut MLD"
             value={mldOptions.defaultOnUpdate}
@@ -388,7 +396,7 @@ export function MldInspector({
             }
             className="accent-accent"
           />
-          <span>Identifiants snake_case</span>
+          <span>{tr("Identifiants snake_case", "snake_case identifiers")}</span>
         </label>
 
         <label className="flex cursor-pointer items-center gap-2 text-xs text-secondary">
@@ -400,7 +408,12 @@ export function MldInspector({
             }
             className="accent-accent"
           />
-          <span>Indexer automatiquement les FK</span>
+          <span>
+            {tr(
+              "Indexer automatiquement les FK",
+              "Automatically index foreign keys",
+            )}
+          </span>
         </label>
       </div>
 

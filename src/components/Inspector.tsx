@@ -10,18 +10,22 @@ import {
   FilePlus2,
   GitBranch,
   KeyRound,
+  Layers,
   Plus,
   PlusSquare,
   RotateCcw,
+  ShieldAlert,
   Sparkles,
   Trash2,
 } from "lucide-react";
 import {
   ATTRIBUTE_DATA_TYPES,
+  MODELYA_PALETTE,
   type AttributeDataType,
   type Cardinality,
   type InheritanceConstraint,
   type InheritanceStrategy,
+  type LogicalConstraintOperator,
   type McdAttribute,
   type MldModel,
   type MldTable,
@@ -30,6 +34,7 @@ import {
   type WorkspaceView,
 } from "@/core";
 import { MldInspector } from "@/components/MldInspector";
+import { translateDiagnostic, useT } from "@/lib/i18n";
 import type { ResolvedTheme } from "@/lib/theme";
 import {
   useProjectStore,
@@ -53,6 +58,44 @@ const INHERITANCE_CONSTRAINTS: Array<{
   { id: "XT", label: "XT" },
 ];
 
+const LOGICAL_OPERATORS: Array<{
+  id: LogicalConstraintOperator;
+  short: string;
+  label: string;
+  help: string;
+}> = [
+  {
+    id: "XOR",
+    short: "XOR",
+    label: "OU exclusif (XOR)",
+    help: "Exactement une des associations liées doit être active (traduit en CHECK SQL si les clés étrangères sont dans la même table).",
+  },
+  {
+    id: "OR",
+    short: "OR",
+    label: "OU inclusif (OR / Totalité)",
+    help: "Au moins une des associations liées doit être active.",
+  },
+  {
+    id: "AND",
+    short: "AND",
+    label: "ET simultané (AND)",
+    help: "Toutes les associations liées doivent être actives ensemble (tout ou rien).",
+  },
+  {
+    id: "EXCLUSION",
+    short: "EXCL",
+    label: "Exclusion mutuelle (au plus un)",
+    help: "Au maximum une des associations liées peut être active simultanément.",
+  },
+  {
+    id: "INCLUSION",
+    short: "⇒",
+    label: "Inclusion (source ⇒ cible)",
+    help: "Participer à l'association source implique obligatoirement de participer aux associations cibles.",
+  },
+];
+
 interface AttributeEditorRowProps {
   attr: McdAttribute;
   index: number;
@@ -72,6 +115,7 @@ function AttributeEditorRow({
   onDelete,
   onMove,
 }: AttributeEditorRowProps) {
+  const { tr } = useT();
   const needsLength =
     attr.type === "VARCHAR" || attr.type === "CHAR" || attr.type === "DECIMAL";
   const needsScale = attr.type === "DECIMAL";
@@ -200,7 +244,7 @@ function AttributeEditorRow({
             }
           >
             <KeyRound className="h-2.5 w-2.5" />
-            Clé primaire
+            {tr("Clé primaire", "Primary key")}
           </button>
         )}
 
@@ -215,7 +259,7 @@ function AttributeEditorRow({
               : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
           } disabled:opacity-60`}
         >
-          Non nul
+          {tr("Non nul", "Not null")}
         </button>
 
         <button
@@ -244,19 +288,22 @@ function AttributeEditorRow({
                 : "border border-border-subtle bg-surface text-secondary hover:text-foreground"
             }`}
           >
-            Auto-incrément
+            {tr("Auto-incrément", "Auto-increment")}
           </button>
         )}
       </div>
 
       <input
         type="text"
-        aria-label="Valeur par défaut"
+        aria-label={tr("Valeur par défaut", "Default value")}
         value={attr.defaultValue ?? ""}
         onChange={(e) =>
           onChange({ defaultValue: e.target.value || undefined })
         }
-        placeholder="Valeur par défaut (optionnel)…"
+        placeholder={tr(
+          "Valeur par défaut (optionnel)…",
+          "Default value (optional)…",
+        )}
         className="w-full rounded-md border border-border-subtle bg-surface px-2 py-1 font-mono text-[10.5px] text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
       />
     </div>
@@ -282,6 +329,7 @@ export function Inspector({
   onFocusNode,
   onFocusMldTable,
 }: InspectorProps) {
+  const { locale, tr } = useT();
   const {
     project,
     selection,
@@ -304,6 +352,12 @@ export function Inspector({
     updateInheritance,
     toggleInheritanceChild,
     deleteInheritance,
+    updateConstraint,
+    toggleConstraintAssociation,
+    deleteConstraint,
+    updateGroup,
+    resizeGroup,
+    deleteGroup,
   } = useProjectStore();
 
   const [linkTargetEntityId, setLinkTargetEntityId] = useState("");
@@ -321,6 +375,16 @@ export function Inspector({
   const selectedInheritance =
     selection?.kind === "inheritance"
       ? project.mcd.inheritances.find((i) => i.id === selection.id)
+      : undefined;
+
+  const selectedConstraint =
+    selection?.kind === "constraint"
+      ? (project.mcd.constraints ?? []).find((c) => c.id === selection.id)
+      : undefined;
+
+  const selectedGroup =
+    selection?.kind === "group"
+      ? project.mcd.groups.find((g) => g.id === selection.id)
       : undefined;
 
   const errorCount = diagnostics.filter((d) => d.severity === "error").length;
@@ -347,12 +411,19 @@ export function Inspector({
       if (inh) {
         onFocusNode({ kind: "inheritance", id: inh.id }, inh.position);
       }
+    } else if (diag.targetKind === "constraint") {
+      const cst = (project.mcd.constraints ?? []).find(
+        (c) => c.id === diag.targetId,
+      );
+      if (cst) {
+        onFocusNode({ kind: "constraint", id: cst.id }, cst.position);
+      }
     }
   };
 
   return (
     <aside
-      aria-label="Inspecteur"
+      aria-label={tr("Inspecteur", "Inspector")}
       className="flex w-80 shrink-0 flex-col border-l border-border-subtle bg-surface"
     >
       {/* Contenu scrollable */}
@@ -373,34 +444,34 @@ export function Inspector({
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
               >
                 <ArrowLeft className="h-3 w-3" />
-                Projet
+                {tr("Projet", "Project")}
               </button>
               <button
                 type="button"
                 onClick={() => deleteEntity(selectedEntity.id)}
-                aria-label="Supprimer l'entité"
+                aria-label={tr("Supprimer l'entité", "Delete entity")}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-merise-error hover:bg-hover"
               >
                 <Trash2 className="h-3 w-3" />
-                Supprimer
+                {tr("Supprimer", "Delete")}
               </button>
             </div>
 
             <div className="flex items-center gap-2">
               <PlusSquare className="h-4 w-4 text-merise-entity" />
               <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
-                Entité
+                {tr("Entité", "Entity")}
               </h2>
             </div>
 
             <div className="space-y-2.5">
               <label className="block space-y-1">
                 <span className="text-[11px] font-medium text-secondary">
-                  Nom de l&apos;entité
+                  {tr("Nom de l'entité", "Entity name")}
                 </span>
                 <input
                   type="text"
-                  aria-label="Nom de l'entité"
+                  aria-label={tr("Nom de l'entité", "Entity name")}
                   value={selectedEntity.name}
                   onChange={(e) =>
                     updateEntity(selectedEntity.id, { name: e.target.value })
@@ -411,21 +482,69 @@ export function Inspector({
 
               <label className="block space-y-1">
                 <span className="text-[11px] font-medium text-secondary">
-                  Commentaire
+                  {tr("Commentaire", "Comment")}
                 </span>
                 <input
                   type="text"
-                  aria-label="Commentaire de l'entité"
+                  aria-label={tr("Commentaire de l'entité", "Entity comment")}
                   value={selectedEntity.comment ?? ""}
                   onChange={(e) =>
                     updateEntity(selectedEntity.id, {
                       comment: e.target.value || undefined,
                     })
                   }
-                  placeholder="Description SQL optionnelle…"
+                  placeholder={tr(
+                    "Description SQL optionnelle…",
+                    "Optional SQL description…",
+                  )}
                   className="w-full rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
                 />
               </label>
+
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  {tr("Couleur d'en-tête", "Header color")}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    title="Par défaut"
+                    aria-label="Couleur par défaut"
+                    onClick={() =>
+                      updateEntity(selectedEntity.id, { color: undefined })
+                    }
+                    className={`h-5 w-5 rounded-full border border-border-strong bg-subtle transition-transform hover:scale-110 ${
+                      !selectedEntity.color
+                        ? "ring-2 ring-foreground ring-offset-1 ring-offset-surface"
+                        : ""
+                    }`}
+                  />
+                  {MODELYA_PALETTE.map((token) => {
+                    const hex =
+                      resolvedTheme === "dark"
+                        ? token.darkAccent
+                        : token.lightAccent;
+                    const active = selectedEntity.color === token.id;
+                    return (
+                      <button
+                        key={token.id}
+                        type="button"
+                        title={token.label}
+                        aria-label={`Couleur ${token.label}`}
+                        onClick={() =>
+                          updateEntity(selectedEntity.id, { color: token.id })
+                        }
+                        className={`h-5 w-5 rounded-full transition-transform hover:scale-110 ${
+                          active
+                            ? "ring-2 ring-foreground ring-offset-1 ring-offset-surface"
+                            : ""
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Attributs */}
@@ -941,21 +1060,322 @@ export function Inspector({
               </div>
             </div>
           </div>
+        ) : /* === ÉDITION DE CONTRAINTE LOGIQUE === */
+        selectedConstraint ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelection(null)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                Projet
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteConstraint(selectedConstraint.id)}
+                aria-label="Supprimer la contrainte logique"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-merise-error hover:bg-hover"
+              >
+                <Trash2 className="h-3 w-3" />
+                Supprimer
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-merise-error" />
+              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                {tr("Contrainte logique", "Logical constraint")}
+              </h2>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium text-secondary">
+                {tr("Opérateur logique", "Logical operator")}
+              </span>
+              <div className="grid grid-cols-5 gap-1">
+                {LOGICAL_OPERATORS.map((op) => {
+                  const active = selectedConstraint.operator === op.id;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      title={op.label}
+                      aria-pressed={active}
+                      onClick={() =>
+                        updateConstraint(selectedConstraint.id, {
+                          operator: op.id,
+                        })
+                      }
+                      className={`rounded-md py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                        active
+                          ? "border border-merise-error/50 bg-merise-error/12 text-merise-error"
+                          : "border border-border-subtle bg-subtle text-secondary hover:text-foreground"
+                      }`}
+                    >
+                      {op.short}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="rounded-lg border border-border-subtle bg-subtle px-2.5 py-2 text-[11px] leading-relaxed text-secondary">
+                {
+                  LOGICAL_OPERATORS.find(
+                    (o) => o.id === selectedConstraint.operator,
+                  )?.help
+                }
+              </p>
+            </div>
+
+            {selectedConstraint.operator === "INCLUSION" &&
+              selectedConstraint.associationIds.length > 0 && (
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-secondary">
+                    Association source (implique les autres)
+                  </span>
+                  <select
+                    aria-label="Association source de l'inclusion"
+                    value={selectedConstraint.sourceAssociationId ?? ""}
+                    onChange={(e) =>
+                      updateConstraint(selectedConstraint.id, {
+                        sourceAssociationId: e.target.value || undefined,
+                      })
+                    }
+                    className="w-full rounded-lg border border-border bg-elevated px-2.5 py-1.5 text-xs text-foreground"
+                  >
+                    <option value="">— Choisir la source —</option>
+                    {selectedConstraint.associationIds.map((assocId) => {
+                      const assoc = project.mcd.associations.find(
+                        (a) => a.id === assocId,
+                      );
+                      return (
+                        <option key={assocId} value={assocId}>
+                          {assoc?.name ?? assocId}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              )}
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium text-secondary">
+                Associations liées ({selectedConstraint.associationIds.length})
+              </span>
+              <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-border-subtle bg-subtle p-2">
+                {project.mcd.associations.length === 0 ? (
+                  <p className="text-xs italic text-muted">
+                    Aucune association dans le MCD.
+                  </p>
+                ) : (
+                  project.mcd.associations.map((assoc) => {
+                    const checked = selectedConstraint.associationIds.includes(
+                      assoc.id,
+                    );
+                    return (
+                      <label
+                        key={assoc.id}
+                        className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-foreground hover:bg-hover"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            toggleConstraintAssociation(
+                              selectedConstraint.id,
+                              assoc.id,
+                            )
+                          }
+                          className="accent-accent"
+                        />
+                        <span className="truncate">{assoc.name}</span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-secondary">
+                Commentaire
+              </span>
+              <input
+                type="text"
+                aria-label="Commentaire de la contrainte"
+                value={selectedConstraint.comment ?? ""}
+                onChange={(e) =>
+                  updateConstraint(selectedConstraint.id, {
+                    comment: e.target.value || undefined,
+                  })
+                }
+                placeholder="Ex. Un paiement est soit par carte soit par virement…"
+                className="w-full rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+              />
+            </label>
+          </div>
+        ) : /* === ÉDITION DE ZONE VISUELLE === */
+        selectedGroup ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelection(null)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-foreground"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                Projet
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteGroup(selectedGroup.id)}
+                aria-label="Supprimer la zone"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-merise-error hover:bg-hover"
+              >
+                <Trash2 className="h-3 w-3" />
+                Supprimer
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-accent" />
+              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                {tr("Zone visuelle", "Visual group")}
+              </h2>
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  {tr("Nom de la zone", "Group name")}
+                </span>
+                <input
+                  type="text"
+                  aria-label={tr("Nom de la zone", "Group name")}
+                  value={selectedGroup.name}
+                  onChange={(e) =>
+                    updateGroup(selectedGroup.id, { name: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-border bg-elevated px-2.5 py-1.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  Couleur
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {MODELYA_PALETTE.map((token) => {
+                    const hex =
+                      resolvedTheme === "dark"
+                        ? token.darkAccent
+                        : token.lightAccent;
+                    const active = (selectedGroup.color ?? "indigo") === token.id;
+                    return (
+                      <button
+                        key={token.id}
+                        type="button"
+                        title={token.label}
+                        aria-label={`Couleur ${token.label}`}
+                        onClick={() =>
+                          updateGroup(selectedGroup.id, { color: token.id })
+                        }
+                        className={`h-5 w-5 rounded-full transition-transform hover:scale-110 ${
+                          active
+                            ? "ring-2 ring-foreground ring-offset-1 ring-offset-surface"
+                            : ""
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-secondary">
+                    Largeur (px)
+                  </span>
+                  <input
+                    type="number"
+                    min={180}
+                    step={20}
+                    value={selectedGroup.width}
+                    onChange={(e) =>
+                      resizeGroup(
+                        selectedGroup.id,
+                        selectedGroup.position,
+                        Number(e.target.value) || 200,
+                        selectedGroup.height,
+                        true,
+                      )
+                    }
+                    className="w-full rounded-lg border border-border bg-elevated px-2 py-1 font-mono text-xs text-foreground"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-secondary">
+                    Hauteur (px)
+                  </span>
+                  <input
+                    type="number"
+                    min={120}
+                    step={20}
+                    value={selectedGroup.height}
+                    onChange={(e) =>
+                      resizeGroup(
+                        selectedGroup.id,
+                        selectedGroup.position,
+                        selectedGroup.width,
+                        Number(e.target.value) || 140,
+                        true,
+                      )
+                    }
+                    className="w-full rounded-lg border border-border bg-elevated px-2 py-1 font-mono text-xs text-foreground"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-secondary">
+                  Commentaire
+                </span>
+                <input
+                  type="text"
+                  value={selectedGroup.comment ?? ""}
+                  onChange={(e) =>
+                    updateGroup(selectedGroup.id, {
+                      comment: e.target.value || undefined,
+                    })
+                  }
+                  placeholder="Domaine fonctionnel…"
+                  className="w-full rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+
+              <p className="text-[11px] leading-relaxed text-muted">
+                Déplacez la zone pour déplacer toutes les entités qu&apos;elle
+                encadre. Supprimer une zone conserve ses entités.
+              </p>
+            </div>
+          </div>
         ) : (
           /* === VUE PROJET & VALIDATION MERISE === */
           <div className="flex h-full flex-col">
             <h2 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-              Inspecteur
+              {tr("Inspecteur", "Inspector")}
             </h2>
 
             <div className="mt-3 rounded-lg border border-border-subtle bg-subtle p-3">
               <label className="block space-y-1">
                 <span className="text-[10px] font-medium text-muted uppercase">
-                  Nom du projet
+                  {tr("Nom du projet", "Project name")}
                 </span>
                 <input
                   type="text"
-                  aria-label="Nom du projet"
+                  aria-label={tr("Nom du projet", "Project name")}
                   value={project.name}
                   onChange={(e) => setProjectName(e.target.value)}
                   className="w-full rounded-md border border-border bg-elevated px-2 py-1 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-accent"
@@ -964,25 +1384,41 @@ export function Inspector({
 
               <dl className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
                 <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Entités</dt>
+                  <dt className="text-muted">{tr("Entités", "Entities")}</dt>
                   <dd className="font-medium text-foreground">
                     {project.mcd.entities.length}
                   </dd>
                 </div>
                 <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Assocs</dt>
+                  <dt className="text-muted">{tr("Assocs", "Assocs")}</dt>
                   <dd className="font-medium text-foreground">
                     {project.mcd.associations.length}
                   </dd>
                 </div>
                 <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Héritages</dt>
+                  <dt className="text-muted">
+                    {tr("Héritages", "Inheritances")}
+                  </dt>
                   <dd className="font-medium text-foreground">
                     {project.mcd.inheritances.length}
                   </dd>
                 </div>
                 <div className="flex justify-between rounded bg-surface px-2 py-1">
-                  <dt className="text-muted">Tables MLD</dt>
+                  <dt className="text-muted">{tr("Logiques", "Logic")}</dt>
+                  <dd className="font-medium text-foreground">
+                    {project.mcd.constraints?.length ?? 0}
+                  </dd>
+                </div>
+                <div className="flex justify-between rounded bg-surface px-2 py-1">
+                  <dt className="text-muted">{tr("Zones", "Groups")}</dt>
+                  <dd className="font-medium text-foreground">
+                    {project.mcd.groups.length}
+                  </dd>
+                </div>
+                <div className="flex justify-between rounded bg-surface px-2 py-1">
+                  <dt className="text-muted">
+                    {tr("Tables MLD", "MLD Tables")}
+                  </dt>
                   <dd className="font-medium text-accent">
                     {mld.tables.length}
                   </dd>
@@ -996,7 +1432,7 @@ export function Inspector({
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-hover"
                 >
                   <Sparkles className="h-3 w-3 text-accent" />
-                  Exemple
+                  {tr("Exemple", "Example")}
                 </button>
                 <button
                   type="button"
@@ -1004,22 +1440,23 @@ export function Inspector({
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-foreground"
                 >
                   <FilePlus2 className="h-3 w-3" />
-                  Vide
+                  {tr("Vide", "Blank")}
                 </button>
               </div>
             </div>
 
             <p className="mt-3 text-[11px] leading-relaxed text-muted">
-              Cliquez sur une entité, une association ou un héritage pour
-              l&apos;éditer, ou tirez un lien entre deux poignées pour créer une
-              association.
+              {tr(
+                "Double-cliquez sur un nom pour le renommer inline, faites clic droit pour le menu contextuel, ou pressez ⌘D pour dupliquer.",
+                "Double-click any name to rename inline, right-click for the context menu, or press ⌘D to duplicate.",
+              )}
             </p>
 
             {/* Validation Merise en direct */}
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-                  Validation Merise
+                  {tr("Validation Merise", "Merise Validation")}
                 </h3>
                 {errorCount === 0 && warningCount === 0 ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-merise-fk">
@@ -1028,7 +1465,7 @@ export function Inspector({
                   </span>
                 ) : (
                   <span className="text-[11px] text-muted">
-                    {errorCount} err · {warningCount} avert
+                    {errorCount} err · {warningCount} {tr("avert", "warn")}
                   </span>
                 )}
               </div>
@@ -1036,7 +1473,10 @@ export function Inspector({
               <div className="mt-2 space-y-1.5">
                 {diagnostics.length === 0 ? (
                   <p className="text-xs leading-relaxed text-secondary">
-                    Aucun problème détecté sur le modèle conceptuel.
+                    {tr(
+                      "Aucun problème détecté sur le modèle conceptuel.",
+                      "No issues detected in the conceptual model.",
+                    )}
                   </p>
                 ) : (
                   diagnostics.map((diag) => (
@@ -1051,7 +1491,9 @@ export function Inspector({
                       ) : (
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-merise-warning" />
                       )}
-                      <span className="text-secondary">{diag.message}</span>
+                      <span className="text-secondary">
+                        {translateDiagnostic(diag, locale)}
+                      </span>
                     </button>
                   ))
                 )}
@@ -1064,12 +1506,16 @@ export function Inspector({
       {/* Pied d'inspecteur */}
       <div className="flex shrink-0 items-center justify-between border-t border-border-subtle px-4 py-2.5 text-[11px] text-muted">
         <span>
-          Vue :{" "}
+          {tr("Vue :", "View:")}{" "}
           <strong className="font-medium text-foreground">
             {activeViewLabel}
           </strong>
         </span>
-        <span>{resolvedTheme === "dark" ? "Sombre" : "Clair"}</span>
+        <span>
+          {resolvedTheme === "dark"
+            ? tr("Sombre", "Dark")
+            : tr("Clair", "Light")}
+        </span>
       </div>
     </aside>
   );

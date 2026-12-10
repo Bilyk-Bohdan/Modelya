@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { EdgeHandles } from "@/components/canvas/EdgeHandles";
 import type { McdAssociation } from "@/core";
+import { useT } from "@/lib/i18n";
 import { useProjectStore } from "@/store/projectStore";
 import { QuickAttributeForm } from "./QuickAttributeForm";
 
@@ -32,12 +33,19 @@ function AssociationNodeComponent({
   data,
   selected,
 }: NodeProps<AssociationFlowNode>) {
+  const { tr } = useT();
   const { association, errorCount, warningCount } = data;
   const hasAttributes = association.attributes.length > 0;
   const [openPanel, setOpenPanel] = useState<AssocMenuPanel>("none");
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(association.name);
+  const [editingAttrId, setEditingAttrId] = useState<string | null>(null);
+  const [attrDraft, setAttrDraft] = useState("");
 
   const entities = useProjectStore((s) => s.project.mcd.entities);
   const addAttribute = useProjectStore((s) => s.addAttribute);
+  const updateAssociation = useProjectStore((s) => s.updateAssociation);
+  const updateAttribute = useProjectStore((s) => s.updateAttribute);
   const addAssociationLink = useProjectStore((s) => s.addAssociationLink);
   const resetAssociationPosition = useProjectStore(
     (s) => s.resetAssociationPosition,
@@ -45,6 +53,22 @@ function AssociationNodeComponent({
   const deleteAssociation = useProjectStore((s) => s.deleteAssociation);
 
   const activePanel: AssocMenuPanel = selected ? openPanel : "none";
+
+  const commitAssocName = () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed && trimmed !== association.name) {
+      updateAssociation(association.id, { name: trimmed });
+    }
+    setEditingName(false);
+  };
+
+  const commitAttrName = (attrId: string, previousName: string) => {
+    const trimmed = attrDraft.trim();
+    if (trimmed && trimmed !== previousName) {
+      updateAttribute("association", association.id, attrId, { name: trimmed });
+    }
+    setEditingAttrId(null);
+  };
 
   return (
     <>
@@ -74,7 +98,7 @@ function AssociationNodeComponent({
             }`}
           >
             <Plus className="h-3 w-3" />
-            Attribut
+            {tr("Attribut", "Attribute")}
           </button>
 
           <button
@@ -90,18 +114,21 @@ function AssociationNodeComponent({
             }`}
           >
             <Link2 className="h-3 w-3 text-merise-association" />
-            Relier entité
+            {tr("Relier entité", "Link entity")}
           </button>
 
           {association.manualPosition && (
             <button
               type="button"
               onClick={() => resetAssociationPosition(association.id)}
-              title="Recentrer automatiquement entre les entités"
+              title={tr(
+                "Recentrer automatiquement entre les entités",
+                "Auto-center between linked entities",
+              )}
               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-secondary hover:bg-hover hover:text-foreground"
             >
               <RotateCcw className="h-3 w-3" />
-              Recentrer
+              {tr("Recentrer", "Recenter")}
             </button>
           )}
 
@@ -172,6 +199,11 @@ function AssociationNodeComponent({
         )}
 
         <div
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            setNameDraft(association.name);
+            setEditingName(true);
+          }}
           className={`flex items-center justify-center gap-1.5 ${
             hasAttributes
               ? "border-b border-border-subtle px-3 py-1.5"
@@ -182,9 +214,32 @@ function AssociationNodeComponent({
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: "var(--merise-association)" }}
           />
-          <span className="truncate text-[11px] font-medium tracking-tight text-foreground">
-            {association.name || "Association"}
-          </span>
+          {editingName ? (
+            <input
+              type="text"
+              autoFocus
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={commitAssocName}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitAssocName();
+                } else if (e.key === "Escape") {
+                  setEditingName(false);
+                }
+              }}
+              className="nodrag nopan w-24 rounded border border-accent bg-elevated px-1 py-0 text-[11px] font-medium text-foreground outline-none"
+            />
+          ) : (
+            <span
+              title="Double-cliquez pour renommer"
+              className="truncate text-[11px] font-medium tracking-tight text-foreground"
+            >
+              {association.name || "Association"}
+            </span>
+          )}
           {errorCount > 0 && (
             <AlertCircle className="h-3 w-3 shrink-0 text-merise-error" />
           )}
@@ -200,7 +255,37 @@ function AssociationNodeComponent({
                 key={attr.id}
                 className="flex items-center justify-between gap-2 py-0.5 text-[11px]"
               >
-                <span className="truncate text-foreground">{attr.name}</span>
+                {editingAttrId === attr.id ? (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={attrDraft}
+                    onChange={(e) => setAttrDraft(e.target.value)}
+                    onBlur={() => commitAttrName(attr.id, attr.name)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commitAttrName(attr.id, attr.name);
+                      } else if (e.key === "Escape") {
+                        setEditingAttrId(null);
+                      }
+                    }}
+                    className="nodrag nopan w-20 rounded border border-accent bg-elevated px-1 py-0 text-[11px] text-foreground outline-none"
+                  />
+                ) : (
+                  <span
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setAttrDraft(attr.name);
+                      setEditingAttrId(attr.id);
+                    }}
+                    title="Double-cliquez pour renommer"
+                    className="truncate text-foreground"
+                  >
+                    {attr.name}
+                  </span>
+                )}
                 <span className="shrink-0 font-mono text-[10px] text-muted">
                   {attr.type}
                 </span>

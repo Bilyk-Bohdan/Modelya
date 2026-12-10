@@ -1,6 +1,15 @@
 import { useMemo, useState } from "react";
-import { CircleDot, GitBranch, PlusSquare, Search, X } from "lucide-react";
+import {
+  CircleDot,
+  GitBranch,
+  Layers,
+  PlusSquare,
+  Search,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import type { McdModel, Position } from "@/core";
+import { useT } from "@/lib/i18n";
 import type { EditorSelection } from "@/store/projectStore";
 
 interface SearchItem {
@@ -23,6 +32,7 @@ export function QuickSearchModal({
   onClose,
   onSelect,
 }: QuickSearchModalProps) {
+  const { tr } = useT();
   const [query, setQuery] = useState("");
 
   const items = useMemo<SearchItem[]>(() => {
@@ -63,6 +73,28 @@ export function QuickSearchModal({
         label: `Héritage ${inh.constraint === "none" ? "Δ" : inh.constraint} (${parent?.name ?? "?"})`,
         subtitle: `${inh.childEntityIds.length} entité(s) fille(s)`,
         position: inh.position,
+      });
+    }
+    const assocById = new Map(mcd.associations.map((a) => [a.id, a]));
+    for (const cst of mcd.constraints ?? []) {
+      const linkedNames = cst.associationIds
+        .map((id) => assocById.get(id)?.name ?? id)
+        .join(", ");
+      list.push({
+        selection: { kind: "constraint", id: cst.id },
+        label: `Contrainte ${cst.operator}`,
+        subtitle: linkedNames
+          ? `Logique · ${linkedNames}`
+          : "Contrainte logique",
+        position: cst.position,
+      });
+    }
+    for (const grp of mcd.groups) {
+      list.push({
+        selection: { kind: "group", id: grp.id },
+        label: grp.name || "Zone sans nom",
+        subtitle: "Zone visuelle",
+        position: grp.position,
       });
     }
     return list;
@@ -116,13 +148,16 @@ export function QuickSearchModal({
                 handlePick(filtered[0]);
               }
             }}
-            placeholder="Rechercher une entité, un attribut, une association…"
+            placeholder={tr(
+              "Rechercher une entité, un attribut, une association…",
+              "Search an entity, attribute, association…",
+            )}
             className="w-full bg-transparent text-xs text-foreground placeholder:text-muted focus:outline-none"
           />
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Fermer la recherche"
+            aria-label={tr("Fermer la recherche", "Close search")}
             className="rounded p-1 text-muted hover:bg-hover hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" />
@@ -132,7 +167,10 @@ export function QuickSearchModal({
         <div className="max-h-72 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-muted">
-              Aucun élément correspondant dans le MCD.
+              {tr(
+                "Aucun élément correspondant dans le MCD.",
+                "No matching element in the MCD.",
+              )}
             </p>
           ) : (
             filtered.map((item) => (
@@ -146,6 +184,10 @@ export function QuickSearchModal({
                   <PlusSquare className="h-3.5 w-3.5 shrink-0 text-merise-entity" />
                 ) : item.selection.kind === "association" ? (
                   <CircleDot className="h-3.5 w-3.5 shrink-0 text-merise-association" />
+                ) : item.selection.kind === "constraint" ? (
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-merise-error" />
+                ) : item.selection.kind === "group" ? (
+                  <Layers className="h-3.5 w-3.5 shrink-0 text-accent" />
                 ) : (
                   <GitBranch className="h-3.5 w-3.5 shrink-0 text-merise-inheritance" />
                 )}

@@ -3,7 +3,9 @@ import {
   type EdgeAnchorInput,
   type HandleSide,
 } from "./edgeAnchors";
+import { resolveSwatchColors } from "./palette";
 import type {
+  LogicalConstraintOperator,
   McdAssociation,
   McdAttribute,
   McdEntity,
@@ -233,10 +235,24 @@ export function renderMcdToSvg(
     inhBoxes.set(inh.id, { x: inh.position.x, y: inh.position.y, w: 54, h: 40 });
   }
 
+  const constraintBoxes = new Map<string, Box>();
+  for (const c of mcd.constraints ?? []) {
+    constraintBoxes.set(c.id, { x: c.position.x, y: c.position.y, w: 64, h: 36 });
+  }
+
+  const groupBoxes: Box[] = mcd.groups.map((g) => ({
+    x: g.position.x,
+    y: g.position.y,
+    w: g.width,
+    h: g.height,
+  }));
+
   const allBoxes = [
+    ...groupBoxes,
     ...entityBoxes.values(),
     ...assocBoxes.values(),
     ...inhBoxes.values(),
+    ...constraintBoxes.values(),
   ];
 
   const PAD = 64;
@@ -249,9 +265,28 @@ export function renderMcdToSvg(
   const width = Math.max(400, Math.round(maxX - minX));
   const height = Math.max(240, Math.round(maxY - minY));
 
+  const groupSvg: string[] = [];
   const edgeSvg: string[] = [];
   const labelSvg: string[] = [];
   const nodeSvg: string[] = [];
+
+  const themeMode = options.theme === "dark" ? "dark" : "light";
+
+  // 0. Groups (background)
+  for (const grp of mcd.groups) {
+    const swatch = resolveSwatchColors(grp.color ?? "indigo", themeMode);
+    const fill = swatch?.soft ?? pal.entitySoft;
+    const stroke = swatch?.border ?? pal.border;
+    const textCol = swatch?.accent ?? pal.secondary;
+    groupSvg.push(
+      [
+        `<g>`,
+        `<rect x="${grp.position.x}" y="${grp.position.y}" width="${grp.width}" height="${grp.height}" rx="16" fill="${fill}" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="6 4" />`,
+        `<text x="${grp.position.x + 14}" y="${grp.position.y + 22}" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="${textCol}">${esc(grp.name)}</text>`,
+        `</g>`,
+      ].join(""),
+    );
+  }
 
   // 1. Association edges & labels with distributed border anchor points
   const dirToSide = (dir: "L" | "R" | "T" | "B"): HandleSide =>
@@ -365,9 +400,28 @@ export function renderMcdToSvg(
     }
   }
 
+  // 2.5 Logical constraint edges (dashed)
+  const constraintColor = themeMode === "dark" ? "#FB7185" : "#E11D48";
+  for (const c of mcd.constraints ?? []) {
+    const cBox = constraintBoxes.get(c.id);
+    if (!cBox) continue;
+    for (const assocId of c.associationIds) {
+      const aBox = assocBoxes.get(assocId);
+      if (!aBox) continue;
+      const pts = pickConnectionPoints(cBox, aBox);
+      const { d } = buildEdgePath(pts.ax, pts.ay, pts.bx, pts.by, pts.dirA, routing);
+      edgeSvg.push(
+        `<path d="${d}" fill="none" stroke="${constraintColor}" stroke-width="1.4" stroke-dasharray="4 4" />`,
+      );
+    }
+  }
+
   // 3. Entity nodes
   for (const entity of mcd.entities) {
     const b = entityBoxes.get(entity.id)!;
+    const entitySwatch = resolveSwatchColors(entity.color, themeMode);
+    const headerFill = entitySwatch?.soft ?? pal.entitySoft;
+    const headerDot = entitySwatch?.accent ?? pal.entity;
     const rowsSvg = entity.attributes
       .map((attr, idx) => {
         const y = b.y + 52 + idx * 24;
@@ -388,9 +442,9 @@ export function renderMcdToSvg(
       [
         `<g>`,
         `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" fill="${pal.card}" stroke="${pal.border}" stroke-width="1.2" />`,
-        `<path d="M ${b.x} ${b.y + 12} Q ${b.x} ${b.y} ${b.x + 12} ${b.y} L ${b.x + b.w - 12} ${b.y} Q ${b.x + b.w} ${b.y} ${b.x + b.w} ${b.y + 12} L ${b.x + b.w} ${b.y + 34} L ${b.x} ${b.y + 34} Z" fill="${pal.entitySoft}" />`,
+        `<path d="M ${b.x} ${b.y + 12} Q ${b.x} ${b.y} ${b.x + 12} ${b.y} L ${b.x + b.w - 12} ${b.y} Q ${b.x + b.w} ${b.y} ${b.x + b.w} ${b.y + 12} L ${b.x + b.w} ${b.y + 34} L ${b.x} ${b.y + 34} Z" fill="${headerFill}" />`,
         `<line x1="${b.x}" y1="${b.y + 34}" x2="${b.x + b.w}" y2="${b.y + 34}" stroke="${pal.borderSubtle}" stroke-width="1" />`,
-        `<circle cx="${b.x + 14}" cy="${b.y + 17}" r="3.5" fill="${pal.entity}" />`,
+        `<circle cx="${b.x + 14}" cy="${b.y + 17}" r="3.5" fill="${headerDot}" />`,
         `<text x="${b.x + 24}" y="${b.y + 21}" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="${pal.text}">${esc(entity.name)}</text>`,
         rowsSvg,
         `</g>`,
@@ -443,6 +497,26 @@ export function renderMcdToSvg(
     );
   }
 
+  // 6. Logical constraint nodes
+  const opLabels: Record<LogicalConstraintOperator, string> = {
+    XOR: "XOR",
+    OR: "OR",
+    AND: "AND",
+    EXCLUSION: "EXCL",
+    INCLUSION: "⇒",
+  };
+  for (const c of mcd.constraints ?? []) {
+    const b = constraintBoxes.get(c.id)!;
+    nodeSvg.push(
+      [
+        `<g>`,
+        `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="18" fill="${pal.card}" stroke="${constraintColor}" stroke-width="1.4" />`,
+        `<text x="${b.x + b.w / 2}" y="${b.y + 22}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="${constraintColor}">${esc(opLabels[c.operator])}</text>`,
+        `</g>`,
+      ].join(""),
+    );
+  }
+
   const titleMarkup = options.title
     ? `<title>${esc(options.title)} — MCD (Modelya)</title>`
     : "";
@@ -451,6 +525,7 @@ export function renderMcdToSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}">`,
     titleMarkup,
     `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${pal.canvas}" />`,
+    `<g id="groups">${groupSvg.join("")}</g>`,
     `<g id="edges">${edgeSvg.join("")}</g>`,
     `<g id="labels">${labelSvg.join("")}</g>`,
     `<g id="nodes">${nodeSvg.join("")}</g>`,

@@ -61,6 +61,10 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     useUiStore.setState({
       themePreference: "system",
       resolvedTheme: "light",
+      locale: "fr",
+      autoCheckUpdates: true,
+      defaultSqlDialect: "postgresql",
+      settingsOpen: false,
       activeView: "mcd",
       inspectorOpen: true,
       edgeRoutingStyle: "orthogonal",
@@ -184,6 +188,11 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Inspecteur MLD")).toBeInTheDocument();
 
+    // Le schéma relationnel textuel (table (pk, ..., #fk)) est affiché automatiquement
+    const relationalText = screen.getByTestId("mld-relational-text");
+    expect(relationalText.textContent).toContain("commande (");
+    expect(relationalText.textContent).toContain("#client_id");
+
     // Sélectionner la table "commande" depuis le répertoire MLD
     fireEvent.click(screen.getByRole("button", { name: "Table commande" }));
 
@@ -191,6 +200,9 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     fireEvent.change(screen.getByLabelText("Nom SQL personnalisé"), {
       target: { value: "commandes_clients" },
     });
+    expect(screen.getByTestId("mld-relational-text").textContent).toContain(
+      "commandes_clients (",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Index" }));
 
     // Vérifier immédiatement dans la vue SQL via le raccourci "Voir SQL"
@@ -232,15 +244,19 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     ).toBeInTheDocument();
   });
 
-  it("gère le sélecteur de thème 3 modes (Clair / Sombre / Système) et l'inspecteur", () => {
+  it("gère la fenêtre Paramètres (thème 3 modes, langue FR/EN, dialecte SQL) et l'inspecteur", () => {
     const media = createControllableMatchMedia(false);
     window.matchMedia = media.mock;
 
     render(<App />);
 
-    const lightBtn = screen.getByRole("button", { name: "Thème clair" });
-    const darkBtn = screen.getByRole("button", { name: "Thème sombre" });
-    const systemBtn = screen.getByRole("button", { name: "Thème système" });
+    // Ouvrir les Paramètres via le bouton engrenage de la barre supérieure
+    fireEvent.click(screen.getByRole("button", { name: "Paramètres" }));
+    expect(screen.getByRole("dialog", { name: "Paramètres" })).toBeInTheDocument();
+
+    const lightBtn = screen.getByRole("button", { name: "Clair" });
+    const darkBtn = screen.getByRole("button", { name: "Sombre" });
+    const systemBtn = screen.getByRole("button", { name: "Système" });
 
     expect(systemBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
@@ -259,10 +275,93 @@ describe("App (Modelya — MCD visuel + MLD/SQL + Thème)", () => {
     });
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
+    // Basculer la langue en Anglais -> toute l'interface passe en anglais
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByText("Unlimited entities")).toBeInTheDocument();
+
+    // Changer le dialecte SQL par défaut vers MySQL
+    fireEvent.click(screen.getByRole("button", { name: "MySQL" }));
+    expect(useProjectStore.getState().sqlDialect).toBe("mysql");
+
+    // Revenir en Français et fermer les Paramètres
+    fireEvent.click(screen.getByRole("button", { name: "Français" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fermer les paramètres" }),
+    );
+    expect(screen.queryByRole("dialog", { name: "Paramètres" })).not.toBeInTheDocument();
+
     expect(screen.getByLabelText("Inspecteur")).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Afficher ou masquer l'inspecteur" }),
     );
     expect(screen.queryByLabelText("Inspecteur")).not.toBeInTheDocument();
+  });
+
+  it("permet de créer une contrainte logique, une zone visuelle, de changer la couleur d'une entité et de dupliquer (⌘D)", () => {
+    render(<App />);
+
+    // 1. Créer une contrainte logique depuis la barre d'outils
+    fireEvent.click(screen.getByRole("button", { name: "Logique" }));
+    expect(screen.getByText("Contrainte logique")).toBeInTheDocument();
+    const orButtons = screen.getAllByRole("button", { name: "OR" });
+    fireEvent.click(orButtons[orButtons.length - 1]);
+    expect(
+      useProjectStore.getState().project.mcd.constraints?.[0].operator,
+    ).toBe("OR");
+
+    // 2. Créer une zone visuelle depuis la barre d'outils
+    fireEvent.click(screen.getByRole("button", { name: "Zone" }));
+    expect(screen.getByLabelText("Nom de la zone")).toBeInTheDocument();
+
+    // 3. Créer une entité, lui appliquer la couleur Émeraude et la dupliquer via ⌘D
+    const beforeCount = useProjectStore.getState().project.mcd.entities.length;
+    fireEvent.click(screen.getByRole("button", { name: "Entité" }));
+    const emeraldBtns = screen.getAllByRole("button", {
+      name: "Couleur Émeraude",
+    });
+    fireEvent.click(emeraldBtns[emeraldBtns.length - 1]);
+    expect(
+      useProjectStore.getState().project.mcd.entities.at(-1)?.color,
+    ).toBe("emerald");
+
+    fireEvent.keyDown(window, { key: "d", metaKey: true });
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(
+      beforeCount + 2,
+    );
+  });
+
+  it("masque Ouvrir, Enregistrer et Exporter dans la barre d'en-tête sur macOS Tauri (déportés dans la barre de menus système)", () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(
+      navigator,
+      "platform",
+    );
+    const win = window as unknown as Record<string, unknown>;
+    win.__TAURI_INTERNALS__ = {};
+    Object.defineProperty(navigator, "platform", {
+      value: "MacIntel",
+      configurable: true,
+    });
+
+    try {
+      render(<App />);
+      expect(
+        screen.queryByRole("button", { name: "Ouvrir un fichier .modelya" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Enregistrer le projet" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Exporter/i }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Paramètres" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      delete win.__TAURI_INTERNALS__;
+      if (originalPlatform) {
+        Object.defineProperty(navigator, "platform", originalPlatform);
+      }
+    }
   });
 });
