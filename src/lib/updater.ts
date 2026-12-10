@@ -48,7 +48,7 @@ function parseSemverTuple(raw: string): [number, number, number] {
 }
 
 /**
- * Compares two semantic version strings (e.g. "v2.0.0" vs "1.0.0").
+ * Compares two semantic version strings (e.g. "v3.0.0" vs "2.0.0").
  * Returns 1 if a > b, -1 if a < b, 0 if equal.
  */
 export function compareSemver(a: string, b: string): number {
@@ -70,14 +70,58 @@ export function detectPlatformHint(): PlatformHint {
     return "windows-x64";
   }
   if (ua.includes("mac") || platform.includes("mac")) {
-    // Most Apple Silicon Macs report arm64 or MacIntel on Safari/WebKit;
-    // prefer Apple Silicon .dmg on modern macOS while still listing Intel .dmg in modal.
-    if (ua.includes("intel") && !ua.includes("arm")) {
-      return "macos-arm64";
-    }
     return "macos-arm64";
   }
   return "other";
+}
+
+export async function getPlatformHint(): Promise<PlatformHint> {
+  if (isTauri()) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const raw = await invoke<string>("platform_hint");
+      if (
+        raw === "macos-arm64" ||
+        raw === "macos-x64" ||
+        raw === "windows-x64" ||
+        raw === "other"
+      ) {
+        return raw;
+      }
+    } catch {
+      // Fallback to browser user-agent detection
+    }
+  }
+  return detectPlatformHint();
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("https://")) return;
+
+  if (isTauri()) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("open_external_url", { url: trimmed });
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.open(trimmed, "_blank", "noopener,noreferrer");
+  }
+}
+
+export function isUserFacingReleaseAsset(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower.endsWith(".dmg") ||
+    lower.endsWith(".exe") ||
+    lower.endsWith(".msi") ||
+    lower.endsWith("-portable.zip")
+  );
 }
 
 export function pickAssetForPlatform(
@@ -90,6 +134,7 @@ export function pickAssetForPlatform(
     return (
       assets.find((a) => /aarch64.*\.dmg$/i.test(a.name)) ??
       assets.find((a) => /arm64.*\.dmg$/i.test(a.name)) ??
+      assets.find((a) => /macos-aarch64-portable\.zip$/i.test(a.name)) ??
       assets.find((a) => /\.dmg$/i.test(a.name)) ??
       null
     );
@@ -99,6 +144,7 @@ export function pickAssetForPlatform(
     return (
       assets.find((a) => /x64.*\.dmg$/i.test(a.name)) ??
       assets.find((a) => /intel.*\.dmg$/i.test(a.name)) ??
+      assets.find((a) => /macos-x64-portable\.zip$/i.test(a.name)) ??
       assets.find((a) => /\.dmg$/i.test(a.name)) ??
       null
     );
@@ -107,6 +153,7 @@ export function pickAssetForPlatform(
   if (hint === "windows-x64") {
     return (
       assets.find((a) => /setup\.exe$/i.test(a.name)) ??
+      assets.find((a) => /windows-x64-portable\.zip$/i.test(a.name)) ??
       assets.find((a) => /\.exe$/i.test(a.name)) ??
       assets.find((a) => /\.msi$/i.test(a.name)) ??
       null
@@ -142,6 +189,31 @@ interface GitHubReleaseResponse {
   }>;
 }
 
+async function fetchLatestReleaseJson(
+  signal?: AbortSignal,
+): Promise<GitHubReleaseResponse> {
+  // In Tauri desktop, bypass WKWebView/WebView2 CORS restrictions via native Rust HTTP
+  if (isTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const rawJson = await invoke<string>("fetch_latest_release");
+    return JSON.parse(rawJson) as GitHubReleaseResponse;
+  }
+
+  const response = await fetch(GITHUB_LATEST_RELEASE_API, {
+    cache: "no-store",
+    headers: {
+      Accept: "application/vnd.github+json",
+    },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  return (await response.json()) as GitHubReleaseResponse;
+}
+
 export async function checkForUpdates(options?: {
   currentVersion?: string;
   platformHint?: PlatformHint;
@@ -151,22 +223,7 @@ export async function checkForUpdates(options?: {
     options?.currentVersion ?? (await getCurrentAppVersion());
 
   try {
-    const response = await fetch(GITHUB_LATEST_RELEASE_API, {
-      headers: {
-        Accept: "application/vnd.github+json",
-      },
-      signal: options?.signal,
-    });
-
-    if (!response.ok) {
-      return {
-        status: "error",
-        currentVersion,
-        error: `Impossible de contacter GitHub (HTTP ${response.status}).`,
-      };
-    }
-
-    const data = (await response.json()) as GitHubReleaseResponse;
+    const data = await fetchLatestReleaseJson(options?.signal);
     const latestVersion = (data.tag_name ?? "").replace(/^v/i, "").trim();
     if (!latestVersion) {
       return {
@@ -186,7 +243,7 @@ export async function checkForUpdates(options?: {
       };
     }
 
-    const allAssets: ReleaseAsset[] = (data.assets ?? [])
+    const rawAssets: ReleaseAsset[] = (data.assets ?? [])
       .filter(
         (a): a is { name: string; browser_download_url: string; size?: number } =>
           typeof a.name === "string" &&
@@ -198,7 +255,12 @@ export async function checkForUpdates(options?: {
         size: a.size ?? 0,
       }));
 
-    const hint = options?.platformHint ?? detectPlatformHint();
+    const filteredAssets = rawAssets.filter((a) =>
+      isUserFacingReleaseAsset(a.name),
+    );
+    const allAssets = filteredAssets.length > 0 ? filteredAssets : rawAssets;
+
+    const hint = options?.platformHint ?? (await getPlatformHint());
     const recommendedAsset = pickAssetForPlatform(allAssets, hint);
 
     return {
@@ -212,11 +274,15 @@ export async function checkForUpdates(options?: {
       recommendedAsset,
       allAssets,
     };
-  } catch {
+  } catch (err) {
+    const detail =
+      err instanceof Error && err.message.startsWith("HTTP ")
+        ? `Impossible de contacter GitHub (${err.message}).`
+        : "Vérification impossible (hors ligne ou réseau indisponible).";
     return {
       status: "error",
       currentVersion,
-      error: "Vérification impossible (hors ligne ou réseau indisponible).",
+      error: detail,
     };
   }
 }

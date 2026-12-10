@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import {
   CheckCircle2,
   Download,
@@ -9,6 +10,7 @@ import {
 import {
   CURRENT_APP_VERSION,
   GITHUB_RELEASES_PAGE_URL,
+  openExternalUrl,
   type UpdateCheckResult,
 } from "@/lib/updater";
 import { useT } from "@/lib/i18n";
@@ -38,6 +40,16 @@ export function UpdateModal({
   if (!open) return null;
 
   const currentVersion = result?.currentVersion ?? CURRENT_APP_VERSION;
+
+  const handleOpenLink = (url: string) => (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    void openExternalUrl(url);
+  };
+
+  const releasePageUrl =
+    result && result.status !== "error"
+      ? result.releaseUrl
+      : GITHUB_RELEASES_PAGE_URL;
 
   return (
     <div
@@ -110,8 +122,7 @@ export function UpdateModal({
               {result.recommendedAsset && (
                 <a
                   href={result.recommendedAsset.downloadUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                  onClick={handleOpenLink(result.recommendedAsset.downloadUrl)}
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -130,13 +141,12 @@ export function UpdateModal({
                   <p className="text-[10px] font-semibold tracking-wider text-muted uppercase">
                     {tr("Tous les installateurs", "All installers")}
                   </p>
-                  <div className="space-y-1">
+                  <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
                     {result.allAssets.map((asset) => (
                       <a
                         key={asset.name}
                         href={asset.downloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                        onClick={handleOpenLink(asset.downloadUrl)}
                         className="flex items-center justify-between rounded-lg border border-border-subtle bg-subtle px-2.5 py-1.5 text-[11px] text-foreground transition-colors hover:border-border hover:bg-hover"
                       >
                         <span className="truncate font-mono">{asset.name}</span>
@@ -177,13 +187,8 @@ export function UpdateModal({
         {/* Pied */}
         <div className="flex items-center justify-between border-t border-border-subtle px-4 py-2.5">
           <a
-            href={
-              result && result.status !== "error"
-                ? result.releaseUrl
-                : GITHUB_RELEASES_PAGE_URL
-            }
-            target="_blank"
-            rel="noreferrer"
+            href={releasePageUrl}
+            onClick={handleOpenLink(releasePageUrl)}
             className="inline-flex items-center gap-1 text-[11px] font-medium text-secondary hover:text-foreground"
           >
             {tr("Voir sur GitHub", "View on GitHub")}

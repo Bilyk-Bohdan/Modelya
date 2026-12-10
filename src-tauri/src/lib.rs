@@ -41,6 +41,80 @@ fn app_version() -> &'static str {
 }
 
 #[tauri::command]
+fn platform_hint() -> &'static str {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "macos-arm64"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        "macos-x64"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "windows-x64"
+    }
+    #[cfg(not(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        target_os = "windows"
+    )))]
+    {
+        "other"
+    }
+}
+
+#[tauri::command]
+async fn fetch_latest_release() -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent(concat!("Modelya/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|err| format!("Erreur client HTTP : {err}"))?;
+
+    let response = client
+        .get("https://api.github.com/repos/Bilyk-Bohdan/Modelya/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .header("Cache-Control", "no-cache")
+        .send()
+        .await
+        .map_err(|err| format!("Impossible de contacter GitHub : {err}"))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("GitHub a répondu HTTP {}", status.as_u16()));
+    }
+
+    response
+        .text()
+        .await
+        .map_err(|err| format!("Réponse GitHub illisible : {err}"))
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("Seules les URLs HTTPS sont autorisées.".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(trimmed).spawn();
+
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", trimmed])
+        .spawn();
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let result = std::process::Command::new("xdg-open").arg(trimmed).spawn();
+
+    result
+        .map(|_| ())
+        .map_err(|err| format!("Impossible d'ouvrir le lien : {err}"))
+}
+
+#[tauri::command]
 fn take_initial_open_file(state: State<'_, InitialFileState>) -> Option<OpenedFilePayload> {
     state.0.lock().ok().and_then(|mut guard| guard.take())
 }
@@ -208,6 +282,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            platform_hint,
+            fetch_latest_release,
+            open_external_url,
             take_initial_open_file
         ])
         .build(tauri::generate_context!())

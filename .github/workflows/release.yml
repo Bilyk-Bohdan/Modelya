@@ -60,15 +60,14 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Prêt pour la signature future (laisser vides tant que non signés) :
-          # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          # APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          # APPLE_ID: ${{ secrets.APPLE_ID }}
-          # APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          # TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Signature & notarisation macOS automatique si les secrets Apple Developer sont configurés,
+          # sinon signature ad-hoc propre ("-") pour éviter toute signature cassée sur Apple Silicon.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tagName: v__VERSION__
           releaseName: "Modelya v__VERSION__"
@@ -87,6 +86,7 @@ jobs:
               - **Windows** : `.exe` (NSIS) & `.msi`
 
             ### Nouveautés principales (v__VERSION__)
+            - **Mises à jour intégrées (correctif v3.0.1)** : vérification native Rust sans blocage CORS et ouverture directe des téléchargements dans le navigateur système avec détection exacte de l'architecture (Apple Silicon / Intel / Windows).
             - **Alignement magnétique `⌘` / `Ctrl`** : maintenez `⌘` (macOS) ou `Ctrl` (Windows) en déplaçant une entité, association ou table pour aligner automatiquement les traits droits avec des guides visuels.
             - **MLD textuel éditable bidirectionnel** : écrivez ou modifiez directement vos tables en notation relationnelle (`clients (id_client, nom, email)`, `commandes (id_commande, date_commande, #id_client)`) pour synchroniser automatiquement le MCD, le schéma MLD et le SQL.
             - **Liaison rapide & cardinalités cliquables** : mode **Relier** en 2 clics (raccourci `L`), poignées visibles au survol et édition des cardinalités directement en cliquant dessus sur le canvas.

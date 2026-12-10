@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkForUpdates,
   compareSemver,
+  isUserFacingReleaseAsset,
   pickAssetForPlatform,
   type ReleaseAsset,
 } from "@/lib/updater";
@@ -93,6 +94,17 @@ describe("updater (semver, sélection d'installateur et GitHub Releases)", () =>
 
     const result = await checkForUpdates({ currentVersion: "1.0.0" });
     expect(result.status).toBe("up-to-date");
+  });
+
+  it("filtre les archives internes .tar.gz et conserve les installateurs et archives portables .zip", () => {
+    expect(isUserFacingReleaseAsset("Modelya_3.0.0_aarch64.dmg")).toBe(true);
+    expect(
+      isUserFacingReleaseAsset("Modelya_3.0.0_windows-x64-portable.zip"),
+    ).toBe(true);
+    expect(
+      isUserFacingReleaseAsset("Modelya_3.0.0_macos-aarch64-portable.zip"),
+    ).toBe(true);
+    expect(isUserFacingReleaseAsset("Modelya_aarch64.app.tar.gz")).toBe(false);
   });
 
   it("gère proprement le mode hors ligne sans lever d'exception", async () => {
