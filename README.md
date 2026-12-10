@@ -11,11 +11,21 @@ Application desktop **open-source (MIT)** pour **macOS et Windows** d'édition d
 
 ## Télécharger Modelya (v3.0.1)
 
+### Installation rapide sur macOS — recommandée (sans avertissement Gatekeeper)
+
+Ouvrez le **Terminal** et collez cette commande (détecte automatiquement Apple Silicon M1–M4 ou Intel, installe `Modelya.app` dans *Applications* sans quarantaine Safari et l'ouvre directement) :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Bilyk-Bohdan/Modelya/main/install-macos.sh | sh
+```
+
+### Téléchargement manuel (Windows & macOS)
+
 Accédez directement à la dernière release prête à l'emploi (installateurs classiques **ou archives portables sans installation**) :
 
 👉 **[Télécharger Modelya v3.0.1 (macOS & Windows)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)**
 
-### Version portable — sans installation (`.zip`)
+#### Version portable — sans installation (`.zip`)
 
 | Système | Archive portable à télécharger | Utilisation |
 | --- | --- | --- |
@@ -23,7 +33,7 @@ Accédez directement à la dernière release prête à l'emploi (installateurs c
 | **macOS (Apple Silicon M1–M4) — Portable** | `Modelya_3.0.1_macos-aarch64-portable.zip` | Décompresser l'archive et lancer **`Modelya.app`** directement |
 | **macOS (Intel) — Portable** | `Modelya_3.0.1_macos-x64-portable.zip` | Décompresser l'archive et lancer **`Modelya.app`** directement |
 
-### Installateurs classiques
+#### Installateurs classiques
 
 | Système | Fichier à télécharger | Installation |
 | --- | --- | --- |
@@ -31,8 +41,8 @@ Accédez directement à la dernière release prête à l'emploi (installateurs c
 | **macOS (Intel)** | `Modelya_3.0.1_x64.dmg` | Ouvrir le `.dmg` et glisser **Modelya** dans *Applications* |
 | **Windows (64 bits)** | `Modelya_3.0.1_x64-setup.exe` (ou `.msi`) | Double-cliquer sur l'installateur `.exe` |
 
-> **Premier lancement (application open-source non signée)** :
-> - **macOS** : si Gatekeeper bloque l'ouverture, lancez `xattr -cr /Applications/Modelya.app` (ou sur le chemin de `Modelya.app` extrait) dans le Terminal, ou allez dans *Réglages Système → Confidentialité et sécurité → Ouvrir quand même*.
+> **Premier lancement après téléchargement navigateur (application open-source non notarisée)** :
+> - **macOS** : si vous téléchargez le `.dmg` ou `.zip` depuis Safari/Chrome et que macOS affiche *« Modelya est endommagé et ne peut pas être ouvert »*, privilégiez la **commande d'installation ci-dessus**, ou exécutez une fois `xattr -cr /Applications/Modelya.app` dans le Terminal.
 > - **Windows** : si Windows SmartScreen affiche un avertissement, cliquez sur **Informations complémentaires** → **Exécuter quand même**.
 
 ---

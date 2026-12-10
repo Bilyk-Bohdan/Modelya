@@ -75,6 +75,12 @@ jobs:
 
             Installateurs desktop et **archives portables sans installation** (`.zip`) pour **macOS** (Apple Silicon & Intel) et **Windows** (64 bits).
 
+            ### Installation recommandée sur macOS (sans avertissement Gatekeeper)
+            Copiez-collez cette commande dans le Terminal (Apple Silicon & Intel — installe `Modelya.app` dans `/Applications` sans quarantaine Safari) :
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/Bilyk-Bohdan/Modelya/main/install-macos.sh | sh
+            ```
+
             ### Téléchargements disponibles
             - **Sans installation (Portable `.zip`)** :
               - **Windows 64 bits** : `Modelya___VERSION___windows-x64-portable.zip` (décompresser et lancer `Modelya.exe` directement)
@@ -96,8 +102,8 @@ jobs:
             - **Langue ukrainienne (`Українська`)** : interface, diagnostics Merise et parseur MLD traduits en Français, Anglais et Ukrainien.
             - **Export pour JMerise (`.sql`)** : génère un script MySQL directement compatible avec *Modélisation → MCD à partir d'un script MySQL* dans JMerise.
 
-            > **Note (builds non signés)** :
-            > - **macOS** : si Gatekeeper bloque l'ouverture, faites un clic droit sur `Modelya.app` → *Ouvrir*, ou lancez `xattr -cr /chemin/vers/Modelya.app`.
+            > **Note (builds open-source non notarisés)** :
+            > - **macOS** : si vous téléchargez le `.dmg` ou `.zip` depuis Safari/Chrome et que macOS affiche *« Modelya est endommagé »*, utilisez la commande d'installation ci-dessus ou lancez `xattr -cr /Applications/Modelya.app` dans le Terminal.
             > - **Windows** : si SmartScreen affiche un avertissement, cliquez sur *Informations complémentaires* → *Exécuter quand même*.
           releaseDraft: false
           prerelease: false
@@ -117,6 +123,7 @@ jobs:
             ls -la "src-tauri/target/${{ matrix.target }}/release/bundle/macos" || true
             exit 1
           fi
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE"
           gh release upload "v${VERSION}" "$ARCHIVE" --clobber --repo "${{ github.repository }}"
 
