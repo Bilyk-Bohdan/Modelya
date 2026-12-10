@@ -24,7 +24,7 @@ jobs:
             args: "--target x86_64-apple-darwin --bundles app"
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
-            args: "--target x86_64-pc-windows-msvc"
+            args: "--target x86_64-pc-windows-msvc --bundles nsis"
             portable_name: "windows-x64-portable"
 
     runs-on: ${{ matrix.platform }}
@@ -78,8 +78,8 @@ jobs:
             ```
 
             ### Téléchargements Windows (64 bits)
-            - **Sans installation (Portable `.zip`)** : `Modelya___VERSION___windows-x64-portable.zip` (décompresser et lancer `Modelya.exe` directement)
-            - **Installateurs classiques** : `.exe` (NSIS) & `.msi`
+            - **Installateur classique** : `Modelya___VERSION___x64-setup.exe`
+            - **Sans installation (Archive portable `.zip`)** : `Modelya___VERSION___windows-x64-portable.zip` (décompresser et lancer `Modelya.exe` directement)
 
             ### Nouveautés principales (v__VERSION__)
             - **Mises à jour intégrées (correctif v3.0.1)** : vérification native Rust sans blocage CORS et ouverture directe des téléchargements dans le navigateur système avec détection exacte de l'architecture (Apple Silicon / Intel / Windows).

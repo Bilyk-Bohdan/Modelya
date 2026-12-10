@@ -2,7 +2,7 @@
 
 [![Release v3.0.1](https://img.shields.io/badge/Download-Modelya%20v3.0.1-4F46E5?style=for-the-badge)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel%20(1%20commande)-111318?style=for-the-badge&logo=apple&logoColor=white)](#macos-apple-silicon--intel)
-[![Windows](https://img.shields.io/badge/Windows-64%20bits%20(.exe%20%2F%20.msi%20%2F%20.zip)-0284C7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-64%20bits%20(.exe%20%2F%20.zip)-0284C7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Bilyk-Bohdan/Modelya/releases/latest)
 [![License: MIT](https://img.shields.io/badge/Licence-MIT-059669?style=for-the-badge)](LICENSE)
 
 Application desktop **open-source (MIT)** pour **macOS et Windows** d'édition de schémas **Merise** (**MCD, MLD et génération SQL**) **sans aucune limite d'entités**. Alternative libre, légère et moderne à JMerise.
@@ -25,8 +25,8 @@ curl -fsSL https://raw.githubusercontent.com/Bilyk-Bohdan/Modelya/main/install-m
 
 | Format | Fichier à télécharger | Utilisation |
 | --- | --- | --- |
-| **Installateur classique** | `Modelya_3.0.1_x64-setup.exe` (ou `.msi`) | Double-cliquer sur l'installateur `.exe` |
-| **Version portable (sans installation)** | `Modelya_3.0.1_windows-x64-portable.zip` | Décompresser l'archive et double-cliquer sur **`Modelya.exe`** |
+| **Installateur classique (`.exe`)** | `Modelya_3.0.1_x64-setup.exe` | Double-cliquer sur l'installateur `.exe` |
+| **Archive portable (sans installation)** | `Modelya_3.0.1_windows-x64-portable.zip` | Décompresser l'archive et double-cliquer sur **`Modelya.exe`** |
 
 > **Note Windows SmartScreen (application open-source non signée)** : si Windows affiche un avertissement, cliquez sur **Informations complémentaires** → **Exécuter quand même**.
 

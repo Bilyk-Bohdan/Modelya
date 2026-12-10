@@ -118,11 +118,7 @@ export async function openExternalUrl(url: string): Promise<void> {
 
 export function isUserFacingReleaseAsset(name: string): boolean {
   const lower = name.toLowerCase();
-  return (
-    lower.endsWith(".exe") ||
-    lower.endsWith(".msi") ||
-    lower.endsWith("windows-x64-portable.zip")
-  );
+  return lower.endsWith(".exe") || lower.endsWith("windows-x64-portable.zip");
 }
 
 export function pickAssetForPlatform(
@@ -136,7 +132,6 @@ export function pickAssetForPlatform(
       assets.find((a) => /setup\.exe$/i.test(a.name)) ??
       assets.find((a) => /windows-x64-portable\.zip$/i.test(a.name)) ??
       assets.find((a) => /\.exe$/i.test(a.name)) ??
-      assets.find((a) => /\.msi$/i.test(a.name)) ??
       null
     );
   }

@@ -93,12 +93,12 @@ describe("updater (semver, sélection d'installateur et GitHub Releases)", () =>
     expect(result.status).toBe("up-to-date");
   });
 
-  it("ne conserve que les téléchargements Windows et exclut les archives macOS", () => {
+  it("ne conserve que .exe et l'archive portable Windows et exclut .msi et les archives macOS", () => {
     expect(isUserFacingReleaseAsset("Modelya_3.0.1_x64-setup.exe")).toBe(true);
-    expect(isUserFacingReleaseAsset("Modelya_3.0.1_x64_en-US.msi")).toBe(true);
     expect(
       isUserFacingReleaseAsset("Modelya_3.0.1_windows-x64-portable.zip"),
     ).toBe(true);
+    expect(isUserFacingReleaseAsset("Modelya_3.0.1_x64_en-US.msi")).toBe(false);
     expect(isUserFacingReleaseAsset("Modelya_3.0.1_aarch64.dmg")).toBe(false);
     expect(
       isUserFacingReleaseAsset("Modelya_3.0.1_macos-aarch64-portable.zip"),
