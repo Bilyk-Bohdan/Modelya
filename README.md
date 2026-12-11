@@ -7,6 +7,28 @@
 
 Application desktop **open-source (MIT)** pour **macOS et Windows** d'édition de schémas **Merise** (**MCD, MLD et génération SQL**) **sans aucune limite d'entités**. Alternative libre, légère et moderne à JMerise.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcd-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mcd-light.png" />
+    <img alt="Modelya — Éditeur Merise MCD, MLD & SQL" src="docs/screenshots/mcd-light.png" width="100%" />
+  </picture>
+</p>
+
+---
+
+## Aperçu de l'application
+
+### Éditeur MCD — Thème clair & Thème sombre Graphite
+| Thème clair | Thème sombre Graphite |
+| --- | --- |
+| ![Vue MCD — Thème clair](docs/screenshots/mcd-light.png) | ![Vue MCD — Thème sombre Graphite](docs/screenshots/mcd-dark.png) |
+
+### MLD synchronisé (Schéma + MLD textuel éditable) & Génération SQL
+| Vue MLD (Mixte : Schéma + Notation relationnelle) | Vue SQL (PostgreSQL, MySQL, SQLite) |
+| --- | --- |
+| ![Vue MLD — Schéma graphique et notation relationnelle textuelle](docs/screenshots/mld-view.png) | ![Vue SQL — Génération DDL PostgreSQL, MySQL et SQLite](docs/screenshots/sql-view.png) |
+
 ---
 
 ## Installer Modelya (v3.0.1)
